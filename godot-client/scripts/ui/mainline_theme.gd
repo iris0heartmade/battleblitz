@@ -63,13 +63,13 @@ static func _apply_button_colors(button: Button, normal: Color, hover: Color, pr
 
 
 static func apply_primary(button: Button) -> void:
-	Visual.button(button, true, 17, false)
+	_premium_button(button, true)
 
 static func apply_danger(button: Button) -> void:
 	Visual.button(button, false, 17, true)
 
 static func apply_secondary(button: Button) -> void:
-	Visual.button(button, false, 17, false)
+	_premium_button(button, false)
 
 static func apply_tab(button: Button) -> void:
 	button.add_theme_font_size_override("font_size", 14)
@@ -78,10 +78,10 @@ static func apply_tab(button: Button) -> void:
 	button.add_theme_color_override("font_pressed_color", C_TEXT)
 	button.add_theme_color_override("font_disabled_color", C_GOLD_BRIGHT)  # 当前页签在 disabled 态仍亮金,避免被看成空白
 	# 当前页签在面板里被 disabled(见 set_active_tab),因此 disabled 态复用 active 纹理。
-	button.add_theme_stylebox_override("normal", SkinAssets.tab_style("inactive"))
-	button.add_theme_stylebox_override("hover", SkinAssets.tab_style("hover"))
-	button.add_theme_stylebox_override("pressed", SkinAssets.tab_style("active"))
-	button.add_theme_stylebox_override("disabled", SkinAssets.tab_style("active"))
+	button.add_theme_stylebox_override("normal", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.12))
+	button.add_theme_stylebox_override("hover", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.38))
+	button.add_theme_stylebox_override("pressed", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.52))
+	button.add_theme_stylebox_override("disabled", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.52))
 	button.add_theme_stylebox_override("focus", Visual.state_box("focus"))
 
 
@@ -126,7 +126,7 @@ static func apply_option(option: OptionButton) -> void:
 # 唯一样式所有者 = 本函数。
 static func apply_section_panel(panel: Control, kind: String = "navy") -> void:
 	var fill := Visual.PAPER if kind == "paper" else Visual.PANEL
-	panel.add_theme_stylebox_override("panel", Visual.surface(fill))
+	panel.add_theme_stylebox_override("panel", preload("res://scripts/ui/premium_ui.gd").glass(kind == "paper", 0.68))
 	var old := panel.get_node_or_null("PageBackground")
 	if old != null:
 		old.hide()
@@ -140,7 +140,7 @@ static func apply_chapter_button(button: Button) -> void:
 
 # 页面一级框:一级框(中心透明)+ 墨蓝织纹子节点。patch 越大,中心内容区越向内收。
 static func apply_page_frame(panel: Control, patch: int = SkinAssets.FRAME_PRIMARY_PATCH) -> void:
-	panel.add_theme_stylebox_override("panel", Visual.surface(Visual.INK, Visual.LINE, 24))
+	panel.add_theme_stylebox_override("panel", Visual.surface(Color.TRANSPARENT, Color.TRANSPARENT, 24))
 
 # 标题铭牌:在 label 下方垫一块宽铭牌纹理。
 static func apply_title_plate(label: Control, wide: bool = true) -> void:
@@ -157,6 +157,7 @@ static func apply_title_plate(label: Control, wide: bool = true) -> void:
 static func apply_page_heading(label: Label) -> void:
 	label.add_theme_stylebox_override("normal", StyleBoxEmpty.new())
 	label.add_theme_font_size_override("font_size", 27)
+	label.add_theme_font_override("font", preload("res://scripts/ui/premium_ui.gd").heading_font())
 	label.add_theme_color_override("font_color", C_GOLD_BRIGHT)
 	label.add_theme_color_override("font_outline_color", Color("#111723"))
 	label.add_theme_constant_override("outline_size", 0)
@@ -196,9 +197,10 @@ static func apply_portrait_anchor(panel: Control) -> void:
 static func apply_slot_card_panel(panel: Control, occupied: bool, selected: bool = false) -> void:
 	var fill := C_PANEL_LIGHT if occupied else C_PANEL
 	var sb := StyleBoxFlat.new()
-	sb.bg_color = fill
+	sb.bg_color = Color(fill, 0.42)
 	sb.border_color = C_GOLD if occupied else C_FRAME_BORDER
-	sb.set_border_width_all(1)
+	sb.set_border_width_all(0)
+	sb.border_width_bottom = 1
 	sb.set_corner_radius_all(6)
 	sb.content_margin_left = 2
 	sb.content_margin_top = 2
@@ -208,7 +210,7 @@ static func apply_slot_card_panel(panel: Control, occupied: bool, selected: bool
 	# 选中态:在 hit_button 上加 2px 金边焦点框;Panel 本身加暗红封签强调底色。
 	if selected:
 		var sb_sel := StyleBoxFlat.new()
-		sb_sel.bg_color = C_RUBY_DARK
+		sb_sel.bg_color = Color(C_RUBY_DARK, 0.54)
 		sb_sel.border_color = C_GOLD_BRIGHT
 		sb_sel.set_border_width_all(0)
 		sb_sel.border_width_left = 4
@@ -230,7 +232,7 @@ static func apply_slot_card_panel(panel: Control, occupied: bool, selected: bool
 
 # 物品/数值摘要卡:32:15 横框。
 static func apply_item_card(panel: Control) -> void:
-	panel.add_theme_stylebox_override("panel", Visual.surface(Visual.PAPER.darkened(0.05), Visual.LINE, 8))
+	panel.add_theme_stylebox_override("panel", preload("res://scripts/ui/premium_ui.gd").glass(true, 0.78))
 
 static func _card_style(tex: Texture2D, patch: int) -> StyleBoxTexture:
 	var sb := StyleBoxTexture.new()
@@ -331,3 +333,19 @@ static func adjust_font_sizes_for_viewport(controls: Array) -> void:
 			_bump_root_font(c, "font_size", 1)
 		elif c is RichTextLabel:
 			_bump_root_font(c, "normal_font_size", 1)
+
+
+static func _premium_button(button: Button, primary: bool) -> void:
+	var premium = preload("res://scripts/ui/premium_ui.gd")
+	button.add_theme_font_override("font", premium.heading_font())
+	for state in ["normal", "hover", "pressed", "disabled", "focus"]:
+		var light: bool = primary and state != "disabled"
+		var style: StyleBoxFlat = premium.glass(light, 0.84 if state in ["hover", "pressed"] else (0.66 if primary else 0.30))
+		if state == "focus":
+			style.bg_color = Color.TRANSPARENT
+			style.set_border_width_all(1)
+		button.add_theme_stylebox_override(state, style)
+	button.add_theme_color_override("font_color", Visual.PAPER_INK if primary else Visual.TEXT)
+	button.add_theme_color_override("font_hover_color", Visual.PAPER_INK if primary else Visual.GOLD_LIGHT)
+	button.add_theme_color_override("font_pressed_color", Visual.PAPER_INK if primary else Visual.TEXT)
+	button.add_theme_color_override("font_disabled_color", Visual.DISABLED)

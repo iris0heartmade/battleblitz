@@ -24,6 +24,7 @@ var _party_strip: HBoxContainer
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/premium_ui.gd").decorate(self, "campaign")
 	_build_archive_desk()
 	_apply_theme()
 	get_viewport().size_changed.connect(_apply_responsive_typography)
@@ -278,6 +279,7 @@ func _apply_responsive_typography() -> void:
 	_primary_action.add_theme_font_size_override("font_size", 23 if compact else 24)
 	%BackButton.custom_minimum_size = Vector2(220 if compact_width else 260, 48 if compact_height else 54)
 	%BackButton.add_theme_font_size_override("font_size", 18 if compact else 17)
+	_premium_archive_layout()
 
 
 func _physical_viewport_size() -> Vector2:
@@ -367,5 +369,43 @@ func _update_archive_visuals(record: Dictionary) -> void:
 		label.text = hero_name.strip_edges()
 		label.add_theme_font_size_override("font_size", 22)
 		label.add_theme_color_override("font_color", MainlineTheme.C_PARCHMENT_INK)
-		label.add_theme_stylebox_override("normal", preload("res://scripts/ui/visual_tokens.gd").surface(Color("dfd9ca"), Color.TRANSPARENT, 14))
+		label.add_theme_stylebox_override("normal", preload("res://scripts/ui/premium_ui.gd").glass(true, 0.78))
 		_party_strip.add_child(label)
+
+
+func _place(control: Control, bounds: Rect2) -> void:
+	control.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	control.anchor_left = bounds.position.x
+	control.anchor_top = bounds.position.y
+	control.anchor_right = bounds.end.x
+	control.anchor_bottom = bounds.end.y
+	control.offset_left = 0
+	control.offset_top = 0
+	control.offset_right = 0
+	control.offset_bottom = 0
+
+func _premium_archive_layout() -> void:
+	%ArchiveTitle.text = "战役档案   /   CHRONICLE"
+	%ArchiveTitle.add_theme_font_size_override("font_size", 34)
+	%SlotColumn.custom_minimum_size.x = 0
+	_place(%SlotColumn, Rect2(0, 0, 0.22, 1))
+	_place(%PreviewColumn, Rect2(0.25, 0, 0.75, 1))
+	%PreviewColumn.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	%BriefingPanel.custom_minimum_size.y = 0
+	%PreviewBody.custom_minimum_size.y = 0
+	_place(_preview_title, Rect2(0.01, 0.01, 0.95, 0.13))
+	_preview_title.add_theme_font_size_override("font_size", 48)
+	_preview_title.add_theme_font_override("font", preload("res://scripts/ui/premium_ui.gd").heading_font())
+	_preview_title.add_theme_color_override("font_color", Color("fff4d8"))
+	_preview_title.add_theme_color_override("font_shadow_color", Color("273343"))
+	_preview_title.add_theme_constant_override("shadow_offset_y", 2)
+	_place(%ChapterBadge, Rect2(0.01, 0.16, 0.35, 0.05))
+	%ChapterBadge.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	_place(_chapter_progress, Rect2(0.01, 0.23, 0.40, 0.01))
+	_place(_preview_body, Rect2(0.01, 0.28, 0.40, 0.28))
+	_preview_body.add_theme_color_override("font_color", Color("fff4df"))
+	_preview_body.add_theme_color_override("font_shadow_color", Color("182332"))
+	_preview_body.add_theme_constant_override("shadow_offset_y", 2)
+	_place(%BriefingPanel, Rect2(0.52, 0.28, 0.48, 0.68))
+	_place(_party_strip, Rect2(0.01, 0.81, 0.46, 0.15))
+	_intel_status.add_theme_stylebox_override("normal", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.72))

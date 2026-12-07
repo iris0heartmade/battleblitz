@@ -33,6 +33,18 @@ func run() -> void:
 	var main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(main)
 	await process_frame
+	var title = main.get_node("Menu")
+	var composition = title.get_node("MenuComposition")
+	var index = 0
+	for proxy in composition.proxies:
+		assert(proxy.focus_mode == Control.FOCUS_ALL)
+		assert(proxy.get_signal_connection_list("pressed").size() > 0)
+		index += 1
+	assert(index >= 8)
+	var forwarded: Array = []
+	main.get_node("Menu/CenterContainer/FooterRow/HelpButton").pressed.connect(func(): forwarded.append(true))
+	title.get_node("TitleTools/HelpButtonEntry").pressed.emit()
+	assert(forwarded.size() == 1)
 	var settings = main.get_node("GameView/HUD/SettingsPanel")
 	var navigation = settings.get_node("CategoryNav")
 	navigation.get_child(1).pressed.emit()

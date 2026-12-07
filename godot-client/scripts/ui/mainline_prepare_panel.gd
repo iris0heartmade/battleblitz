@@ -28,6 +28,7 @@ var _mission_expanded := false
 
 
 func _ready() -> void:
+	preload("res://scripts/ui/premium_ui.gd").decorate(self, "prepare")
 	_apply_theme()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
@@ -251,11 +252,11 @@ func _refresh_content_insight(choice_index: int = -1) -> void:
 			%ContentKicker.text = "装备工房 · 变更预览"
 			%InsightTitle.text = "装备前后对照"
 			var current_block := _last_content_body.split("\n\n")[0] if not _last_content_body.is_empty() else "当前装备：未读取"
-			current_block = current_block.replace("\n", "  /  ")
+			current_block = current_block.replace("当前", "")
 			var selected_item := "尚未选择候选物品"
 			if choice_index >= 0 and choice_index < %ChoiceSelect.item_count:
 				selected_item = %ChoiceSelect.get_item_text(choice_index)
-			%InsightBody.text = "已装备  %s\n\n候选物品  %s\n\n选择物品后，使用整备操作确认替换。" % [current_block, selected_item]
+			%InsightBody.text = "当前装备\n%s\n\n候选物品\n%s\n\n确认后替换对应槽位" % [current_block, selected_item]
 		"roster":
 			%ContentKicker.text = "部队名册 · 部署检查"
 			%InsightTitle.text = "编成建议"
@@ -274,86 +275,90 @@ func _refresh_content_insight(choice_index: int = -1) -> void:
 			%InsightBody.text = "核对当前信息后，使用上方页签继续整备。"
 
 
+# 各页面只定位原有信息节点，控制器继续提供真实字段与选择索引。
+func _place(control: Control, left: float, top: float, right: float, bottom: float) -> void:
+	control.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	control.anchor_left = left
+	control.anchor_top = top
+	control.anchor_right = right
+	control.anchor_bottom = bottom
+	control.offset_left = 0
+	control.offset_top = 0
+	control.offset_right = 0
+	control.offset_bottom = 0
+
 func _apply_responsive_layout() -> void:
-	# 项目使用固定设计视口，get_viewport_rect() 在 1280 窗口下仍可能返回 1920。
-	# 截图流程会显式注入 BB_REVIEW_RES；运行时再退回物理窗口尺寸。
-	var viewport_size := Vector2.ZERO
-	var review_resolution := OS.get_environment("BB_REVIEW_RES")
-	if review_resolution.contains("x"):
-		var dimensions := review_resolution.split("x")
-		if dimensions.size() == 2:
-			viewport_size = Vector2(float(dimensions[0]), float(dimensions[1]))
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		viewport_size = Vector2(DisplayServer.window_get_size())
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		viewport_size = get_viewport_rect().size
-	var compact_width := viewport_size.x <= 1366.0
-	var compact_height := viewport_size.y <= 800.0
-	var equipment_page := _active_tab == "equipment"
+	var compact := DisplayServer.window_get_size().x <= 1366
+	_place(%CouncilTitle, 0.01, 0.01, 0.27, 0.09)
+	_place(%Tabs, 0.40, 0.01, 0.98, 0.09)
+	_place(%MissionToggle, 0.83, 0.10, 0.99, 0.16)
+	_place($Layout/Columns, 0.01, 0.17, 0.99, 0.86)
+	_place(%ActionStatus, 0.20, 0.87, 0.80, 0.91)
+	_place($Layout/ActionSafe, 0, 0.91, 1, 1)
 	var hero_page := _active_tab == "heroes"
-	%RosterPanel.custom_minimum_size.x = 260 if compact_width else 300
+	var equipment_page := _active_tab == "equipment"
+	var choices_page := equipment_page or _active_tab == "shop"
+	%RosterPanel.custom_minimum_size.x = 220 if compact else 250
 	%MissionPanel.visible = _mission_expanded
-	%MissionToggle.text = "收起任务摘要 −" if _mission_expanded else "任务摘要 ＋"
-	%MissionPanel.custom_minimum_size.x = 310 if compact_width else 320
-	%CouncilTitle.custom_minimum_size.y = 42 if compact_height else 48
-	%CouncilTitle.add_theme_font_size_override("font_size", 30 if compact_height else 38)
-	$Layout.add_theme_constant_override("separation", 6 if compact_height else 10)
-	$Layout/Columns.add_theme_constant_override("separation", 12 if compact_width else 20)
-	$Layout/Columns/ContentPanel/ContentMargin.add_theme_constant_override("margin_top", 6 if equipment_page or compact_height else 18)
-	$Layout/Columns/ContentPanel/ContentMargin.add_theme_constant_override("margin_bottom", 6 if equipment_page or compact_height else 18)
-	$Layout/Columns/ContentPanel/ContentMargin/ContentLayout.add_theme_constant_override("separation", 4 if equipment_page else (6 if compact_height else 10))
-	$Layout/Columns/MissionPanel/MissionMargin.add_theme_constant_override("margin_top", 10 if compact_height else 16)
-	$Layout/Columns/MissionPanel/MissionMargin.add_theme_constant_override("margin_bottom", 10 if compact_height else 16)
-	$Layout/Columns/MissionPanel/MissionMargin/MissionLayout.add_theme_constant_override("separation", 8 if compact_height else 12)
-	$Layout/ActionSafe.add_theme_constant_override("margin_top", 8)
-	$Layout/ActionSafe.add_theme_constant_override("margin_bottom", 16 if compact_height else 20)
-	_content_title.add_theme_font_size_override("font_size", 25 if compact_height else 24)
-	_content_body.add_theme_font_size_override("font_size", (18 if compact_height else 16) if equipment_page else (19 if compact_height else 18))
-	_mission_body.add_theme_font_size_override("font_size", 21 if compact_height else 16)
-	%ContentKicker.add_theme_font_size_override("font_size", (17 if compact_height else 14) if equipment_page else (18 if compact_height else 15))
-	%InsightBody.add_theme_font_size_override("font_size", (17 if compact_height else 15) if equipment_page else (18 if compact_height else 16))
-	%InsightTitle.add_theme_font_size_override("font_size", (19 if compact_height else 18) if equipment_page else (20 if compact_height else 19))
-	%ChoiceHint.add_theme_font_size_override("font_size", 16 if compact_height and equipment_page else 14)
-	%MissionChecklist.add_theme_font_size_override("font_size", 17 if compact_height else 16)
-	%ContentBody.custom_minimum_size.y = 0 if compact_height or equipment_page else 72
-	%HeroPortraitFrame.visible = hero_page
-	%HeroPortraitFrame.custom_minimum_size = Vector2(190, 220) if compact_height else Vector2(250, 310)
-	%HeroHeaderRow.add_theme_constant_override("separation", 12 if compact_width else 18)
-	# 英雄页承载流程，装备页承载当前→候选差异；两者都是核心信息而非装饰。
-	%ContentInsightPanel.visible = hero_page or equipment_page
-	%ContentInsightPanel.custom_minimum_size.y = (120 if compact_height else 160) if equipment_page else 90
-	%ContentInsightPanel.size_flags_vertical = Control.SIZE_FILL
-	%ChoiceList.custom_minimum_size.y = 110 if compact_height else 170
-	%ChoiceList.add_theme_font_size_override("font_size", 20)
-	$Layout/Columns/ContentPanel/ContentMargin/ContentLayout/ContentInsightPanel/InsightMargin.add_theme_constant_override("margin_top", 10 if equipment_page else 16)
-	$Layout/Columns/ContentPanel/ContentMargin/ContentLayout/ContentInsightPanel/InsightMargin.add_theme_constant_override("margin_bottom", 10 if equipment_page else 16)
-	%MissionChecklist.visible = not compact_height
-	%MissionChecklist.custom_minimum_size.y = 0 if compact_height else 132
-	for icon in [$Layout/Columns/ContentPanel/ContentMargin/ContentLayout/EquipmentIconRow/WeaponIcon, $Layout/Columns/ContentPanel/ContentMargin/ContentLayout/EquipmentIconRow/ArmorIcon, $Layout/Columns/ContentPanel/ContentMargin/ContentLayout/EquipmentIconRow/AccessoryIcon]:
-		icon.custom_minimum_size = Vector2(26, 26) if equipment_page and compact_height else (Vector2(32, 32) if equipment_page else (Vector2(32, 32) if compact_height else Vector2(40, 40)))
-	%ChoiceSelect.custom_minimum_size.y = 42 if equipment_page else (48 if compact_height else 44)
-	%ChoiceSelect.add_theme_font_size_override("font_size", (18 if compact_height else 15) if equipment_page else (21 if compact_height else 15))
+	%MissionPanel.custom_minimum_size.x = 280
+	%MissionToggle.text = "收起任务 −" if _mission_expanded else "任务摘要 ＋"
+	%CouncilTitle.text = "英雄整备" if hero_page else ("装备工房" if equipment_page else "战前军议")
+	%CouncilTitle.add_theme_font_size_override("font_size", 34)
+	%CouncilTitle.custom_minimum_size.y = 48
+	$Layout.add_theme_constant_override("separation", 8)
+	$Layout/Columns.add_theme_constant_override("separation", 24)
+	%ContentPanel.custom_minimum_size.x = 400
+	%ContentBody.custom_minimum_size.y = 0
+	%HeroHeaderRow.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	%HeroPortraitFrame.visible = hero_page or equipment_page
+	%HeroPortraitFrame.custom_minimum_size = Vector2(480 if compact else 600, 0) if hero_page else Vector2.ZERO
+	%HeroPortraitFrame.size_flags_horizontal = Control.SIZE_EXPAND_FILL if equipment_page else Control.SIZE_FILL
+	%HeroPortraitFrame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	%HeroPortrait.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+	%HeroPortraitFrame.clip_contents = true
+	%ContentBody.visible = not equipment_page
+	_content_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_content_body.add_theme_stylebox_override("normal", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.72))
+	_content_body.add_theme_font_size_override("font_size", 28 if hero_page else 22)
+	_content_title.add_theme_font_size_override("font_size", 36)
+	%ContentKicker.add_theme_font_size_override("font_size", 17)
+	%ChoiceList.add_theme_font_size_override("font_size", 24)
+	%ChoiceList.add_theme_constant_override("v_separation", 22)
+	%ChoiceList.custom_minimum_size.y = 0
+	%ContentInsightPanel.custom_minimum_size = Vector2.ZERO
+	%ContentInsightPanel.visible = choices_page
+	%InsightBody.add_theme_font_size_override("font_size", 23)
+	%InsightTitle.add_theme_font_size_override("font_size", 27)
+	%ChoiceHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	%MissionChecklist.visible = false
+	%ChoiceHint.visible = choices_page and not %ChoiceHint.text.is_empty()
+	%EquipmentIconRow.visible = equipment_page
+	_place(_content_title, 0.02, 0.01, 0.98, 0.09)
+	_place(%ContentKicker, 0.02, 0.10, 0.98, 0.16)
+	_place(%HeroHeaderRow, 0, 0.18, 1, 0.98)
+	if hero_page:
+		_place(_content_title, 0.50, 0.03, 0.98, 0.14)
+		_place(%ContentKicker, 0.50, 0.15, 0.98, 0.21)
+		_place(%HeroHeaderRow, 0, 0.02, 1, 0.99)
+	if equipment_page:
+		_place(%HeroHeaderRow, 0, 0.18, 0.28, 0.80)
+	_place(%ChoiceList, 0.30 if equipment_page else 0.02, 0.20, 0.62 if equipment_page else 0.48, 0.88)
+	_place(%ContentInsightPanel, 0.65 if equipment_page else 0.52, 0.18, 0.99, 0.98)
+	_place(%EquipmentIconRow, 0.01, 0.84, 0.28, 0.99)
+	_place(%ChoiceHint, 0.30, 0.90, 0.62, 0.99)
+	for icon in %EquipmentIconRow.get_children():
+		icon.custom_minimum_size = Vector2(64, 82)
 	for tab in _tabs.get_children():
 		if tab is Button:
-			(tab as Button).custom_minimum_size = Vector2(82 if compact_width else 72, 44 if compact_height else 42)
-			(tab as Button).add_theme_font_size_override("font_size", 21 if compact_height else 15)
+			tab.custom_minimum_size = Vector2(112, 48)
+			tab.add_theme_font_size_override("font_size", 24)
 	for card in _hero_cards:
-		if card != null and is_instance_valid(card):
-			card.custom_minimum_size.y = 94 if compact_height else 100
+		card.custom_minimum_size.y = 110
 	for action_name in ["BackAction", "RefreshAction", "StartAction", "CompleteAction", "AbandonAction"]:
 		var action := get_node("%" + action_name) as Button
-		if action != null:
-			action.custom_minimum_size.y = 54 if compact_height else 50
-			action.add_theme_font_size_override("font_size", 21 if compact_height else 16)
-	%RefreshAction.custom_minimum_size.x = 136
-	%RefreshAction.add_theme_font_size_override("font_size", 16)
-	%CompleteAction.custom_minimum_size.x = 176 if compact_height else 164
-	%CompleteAction.add_theme_font_size_override("font_size", 18 if compact_height else 17)
-	%StartAction.custom_minimum_size.x = 244 if compact_height else 228
-	%StartAction.custom_minimum_size.y = 60 if compact_height else 56
-	%StartAction.add_theme_font_size_override("font_size", 23 if compact_height else 20)
-	%AbandonAction.custom_minimum_size.x = 160
-	%AbandonAction.add_theme_font_size_override("font_size", 16)
+		action.custom_minimum_size.y = 54
+		action.add_theme_font_size_override("font_size", 22)
+
 
 
 func _apply_theme() -> void:
@@ -372,14 +377,14 @@ func _apply_theme() -> void:
 	MainlineTheme.apply_secondary(%RefreshAction)
 	MainlineTheme.apply_option(%ChoiceSelect)
 	MainlineTheme.apply_secondary(%MissionToggle)
-	%ChoiceList.add_theme_color_override("font_color", Color("273343"))
+	%ChoiceList.add_theme_color_override("font_color", MainlineTheme.C_TEXT)
 	%ChoiceList.add_theme_color_override("font_selected_color", MainlineTheme.C_TEXT)
 	var selected_style := preload("res://scripts/ui/visual_tokens.gd").surface(Color("304358"), Color("b59b68"))
 	selected_style.border_width_left = 4
 	%ChoiceList.add_theme_stylebox_override("selected", selected_style)
 	%ChoiceList.add_theme_stylebox_override("selected_focus", selected_style)
-	%ChoiceList.add_theme_stylebox_override("hovered", preload("res://scripts/ui/visual_tokens.gd").surface(Color("c8c3b5")))
-	%ChoiceList.add_theme_stylebox_override("panel", preload("res://scripts/ui/visual_tokens.gd").surface(Color("ddd9cd")))
+	%ChoiceList.add_theme_stylebox_override("hovered", preload("res://scripts/ui/visual_tokens.gd").surface(Color("30435888")))
+	%ChoiceList.add_theme_stylebox_override("panel", preload("res://scripts/ui/visual_tokens.gd").surface(Color("172638b8")))
 	# P0-6 修复:语义顺序是「先完成整备,再开始战斗」;视觉权重应该让
 	# CompleteAction(确认)成为玩家视线第一焦点,StartAction 降为 secondary,
 	# 直到整备确认后再"激活"。这样能避免玩家直接跳过整备点开始。
@@ -405,3 +410,13 @@ func _apply_theme() -> void:
 	_mission_title.add_theme_color_override("font_color", MainlineTheme.C_GOLD_BRIGHT)
 	%MissionChecklist.add_theme_color_override("font_color", MainlineTheme.C_GOLD_BRIGHT)
 	MainlineTheme.apply_section_title(_mission_title)
+	_apply_premium_surfaces()
+
+func _apply_premium_surfaces() -> void:
+	var visual = preload("res://scripts/ui/visual_tokens.gd")
+	add_theme_stylebox_override("panel", visual.surface(Color("101b2b18"), Color.TRANSPARENT, 24))
+	for panel in [%ContentPanel, %HeroPortraitFrame, %RosterPanel]:
+		panel.add_theme_stylebox_override("panel", StyleBoxEmpty.new())
+	%ContentInsightPanel.add_theme_stylebox_override("panel", visual.surface(Color("172638d9"), visual.GOLD, 24))
+	for label in [_content_title, _content_body, %ContentKicker, %ChoiceHint, %InsightTitle, %InsightBody]:
+		label.add_theme_color_override("font_color", visual.TEXT)

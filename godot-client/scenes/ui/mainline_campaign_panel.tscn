@@ -24,7 +24,7 @@ horizontal_alignment = 1
 vertical_alignment = 1
 theme_override_font_sizes/font_size = 28
 
-[node name="Columns" type="HBoxContainer" parent="Layout"]
+[node name="Columns" type="Control" parent="Layout"]
 layout_mode = 2
 size_flags_vertical = 3
 theme_override_constants/separation = 16
@@ -58,7 +58,7 @@ theme_override_constants/margin_top = 20
 theme_override_constants/margin_right = 22
 theme_override_constants/margin_bottom = 20
 
-[node name="PreviewLayout" type="VBoxContainer" parent="Layout/Columns/PreviewColumn/PreviewMargin"]
+[node name="PreviewLayout" type="Control" parent="Layout/Columns/PreviewColumn/PreviewMargin"]
 layout_mode = 2
 theme_override_constants/separation = 12
 

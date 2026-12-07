@@ -16,6 +16,10 @@ const PAPER := Color("#eeeadf")
 const PAPER_INK := Color("#26354a")
 const PAPER_DIM := Color("#526074")
 const PAPER_ACCENT := Color("#795f35")
+const TITLE_INK := Color("#493b2c")
+const TITLE_GOLD := Color("#b69251")
+const TITLE_HOVER := Color("#795a22")
+const TITLE_DISABLED := Color("#a49b8d")
 const SPACE := 16
 const EDGE := 1
 

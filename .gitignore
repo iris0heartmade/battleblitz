@@ -129,3 +129,10 @@ tools/growth_charts_v2_balanced/
 # Isolated height-map Demo and formal integration test data.
 game/.tmp/height-demo/
 
+# Local generated reviews, acceptance databases and screenshots.
+/output/
+/godot-client/.refactor_shots/
+/game/.tmp/
+# One-off map left by the formal height-map acceptance tool.
+/game/maps/custom/_-24976_a04a92.json
+

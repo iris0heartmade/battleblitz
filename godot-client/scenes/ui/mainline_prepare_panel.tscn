@@ -14,7 +14,7 @@ grow_horizontal = 2
 grow_vertical = 2
 script = ExtResource("1_script")
 
-[node name="Layout" type="VBoxContainer" parent="."]
+[node name="Layout" type="Control" parent="."]
 layout_mode = 2
 theme_override_constants/separation = 12
 
@@ -91,7 +91,7 @@ theme_override_constants/margin_top = 18
 theme_override_constants/margin_right = 20
 theme_override_constants/margin_bottom = 18
 
-[node name="ContentLayout" type="VBoxContainer" parent="Layout/Columns/ContentPanel/ContentMargin"]
+[node name="ContentLayout" type="Control" parent="Layout/Columns/ContentPanel/ContentMargin"]
 layout_mode = 2
 theme_override_constants/separation = 12
 
