@@ -26,6 +26,7 @@ const MenuTheme = preload("res://scripts/ui/menu_theme.gd")
 const MapPreviewSummary = preload("res://scripts/ui/map_preview_summary.gd")
 const CnLabels = preload("res://scripts/ui/cn_labels.gd")
 const UIPanelFocus = preload("res://scripts/ui/_components/ui_panel_focus.gd")
+const Visual = preload("res://scripts/ui/visual_tokens.gd")
 
 var _main: Node = null
 
@@ -319,6 +320,10 @@ func _show_lobby_choose() -> void:
 	if choose_panel != null and is_instance_valid(choose_panel):
 		choose_panel.visible = true
 	_set_lobby_detail_visible(false)
+	_apply_choose_frame_style(true)
+	# 卡片样式原先只在 _apply_lobby_theme() 里套用,只有从主菜单按钮进来才会生效;
+	# 其他入口(战后返回、_show_view 直接切大厅)仍是场景默认外观。这里统一补上,保证入口一致。
+	preload("res://scripts/ui/page_style.gd").lobby_cards(self)
 	# 切回非 in_room 模式:恢复 BottomBar 默认 anchor + 切换按钮可见性
 	_restore_lobby_default_layout()
 	if lobby_back_btn != null and is_instance_valid(lobby_back_btn):
@@ -326,11 +331,24 @@ func _show_lobby_choose() -> void:
 	_grab_focus_for_mode()
 
 
+# 选择页只有两张入口卡片,不需要整块深色面板把封面插画盖住;
+# 建房/加入/房内是密集表单,仍然用不透明面板保证可读。
+func _apply_choose_frame_style(is_choose: bool) -> void:
+	var frame := get_node_or_null("LobbyFrame") as Control
+	if frame == null:
+		return
+	if is_choose:
+		frame.add_theme_stylebox_override("panel", Visual.surface(Color(Visual.INK, 0.38), Visual.LINE, 24))
+	else:
+		frame.add_theme_stylebox_override("panel", Visual.surface())
+
+
 func _show_lobby_create_view() -> void:
 	_lobby_mode = "create"
 	if choose_panel != null and is_instance_valid(choose_panel):
 		choose_panel.visible = false
 	_set_lobby_detail_visible(false)
+	_apply_choose_frame_style(false)
 	_set_lobby_dualcol_visible(true)
 	_set_lobby_leftcol_visible(true)
 	_set_lobby_rightcol_visible(true)
@@ -355,6 +373,7 @@ func _show_lobby_join_view() -> void:
 	if choose_panel != null and is_instance_valid(choose_panel):
 		choose_panel.visible = false
 	_set_lobby_detail_visible(false)
+	_apply_choose_frame_style(false)
 	_set_lobby_dualcol_visible(true)
 	_set_lobby_leftcol_visible(true)
 	_set_lobby_rightcol_visible(false)
@@ -376,6 +395,7 @@ func _show_lobby_in_room() -> void:
 	if choose_panel != null and is_instance_valid(choose_panel):
 		choose_panel.visible = false
 	_set_lobby_detail_visible(true)
+	_apply_choose_frame_style(false)
 	# 房主控制台: 隐藏冗余(房间列表/选房加入是加入者用的,房主不需要)
 	_set_lobby_leftcol_visible(false)
 	_set_lobby_rightcol_visible(true)

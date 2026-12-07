@@ -5,6 +5,7 @@ const CnLabels = preload("res://scripts/ui/cn_labels.gd")
 const HudTheme = preload("res://scripts/ui/hud_theme.gd")
 const PortraitLoader = preload("res://scripts/core/portrait_loader.gd")
 const UIPanelFocus = preload("res://scripts/ui/_components/ui_panel_focus.gd")
+const VisualTokens = preload("res://scripts/ui/visual_tokens.gd")
 ## main.gd — top-level UI state machine for the BattleBlitz Godot client.
 ##
 ## M2.5 ships the minimum path: main menu → "free play" → auto-create
@@ -94,6 +95,18 @@ var _recruit_mode_unit_id: int = -1
 @onready var hud_layer: CanvasLayer = $GameView/HUD
 @onready var battle_backdrop_layer: CanvasLayer = $GameView/BattleBackdrop
 
+# 战斗专用 HUD 元素:非战斗视图打开浮层(设置/教学等)时必须收起,
+# 否则主菜单会冒出「回合 1 / 战术指令 / 战报」这类战斗元素。
+# 浮层节点(SettingsPanel / PausePanel / TutorialBubble / BattleResultPanel /
+# DialogPanel / RecruitPanel / AutoSaveToast)不在此列,它们要在任何视图可用。
+const _BATTLE_ONLY_HUD_NODES: Array[String] = [
+	"LeftHudWing", "RightHudWing", "TopStatusArt", "TopLeft", "TopRight",
+	"BottomLeft", "HeroPortraitPanel", "CORoster", "BottomRight", "InfoPanel",
+	"ActionBubble", "AttackConfirmPanel", "WarReportPanel",
+]
+# 被 _hide_battle_hud_nodes() 临时收起的节点(只记录原本可见的),还原时逐个恢复。
+var _modal_hidden_hud_nodes: Array[CanvasItem] = []
+
 # M6.1 BGM player
 @onready var bgm_player: AudioStreamPlayer = $BGMPlayer
 @onready var action_log: RichTextLabel = $GameView/HUD/WarReportPanel/ActionLog
@@ -180,6 +193,8 @@ var _recruit_pending_tile: Vector2i = Vector2i(-1, -1)
 # 一次性 Callable — 触发后立刻清空,避免 modal 重复触发 / 旧 callback 残留。
 var _confirm_yes_callback: Callable = Callable()
 var _confirm_no_callback: Callable = Callable()
+# 确认框的模态压暗层:第一次 _show_confirm 时创建,放在 ConfirmDialog 正下方。
+var _confirm_overlay: ColorRect = null
 
 # V2 第 4 轮:行动气泡(5 按钮)
 @onready var action_bubble: Panel = $GameView/HUD/ActionBubble
@@ -1039,6 +1054,7 @@ func _show_hud() -> void:
 		battle_backdrop_layer.visible = true
 	if hud_layer != null and is_instance_valid(hud_layer):
 		hud_layer.visible = true
+	_restore_battle_hud_nodes()
 
 
 func _hide_hud() -> void:
@@ -1046,6 +1062,32 @@ func _hide_hud() -> void:
 		battle_backdrop_layer.visible = false
 	if hud_layer != null and is_instance_valid(hud_layer):
 		hud_layer.visible = false
+
+
+# 非战斗视图打开浮层时收起战斗专用 HUD 元素。
+# 只记录「此刻可见」的节点,还原时不会把本来该隐藏的元素(如 ActionBubble)误开。
+func _hide_battle_hud_nodes() -> void:
+	if hud_layer == null or not is_instance_valid(hud_layer):
+		return
+	var targets: Array[CanvasItem] = []
+	for node_name in _BATTLE_ONLY_HUD_NODES:
+		var node := hud_layer.get_node_or_null(node_name) as CanvasItem
+		if node != null:
+			targets.append(node)
+	if landscape_hud != null and is_instance_valid(landscape_hud):
+		targets.append(landscape_hud)
+	for node in targets:
+		if node.visible and not _modal_hidden_hud_nodes.has(node):
+			_modal_hidden_hud_nodes.append(node)
+			node.visible = false
+
+
+# 回到战斗视图时把上一步收起的元素恢复原状。
+func _restore_battle_hud_nodes() -> void:
+	for node in _modal_hidden_hud_nodes:
+		if node != null and is_instance_valid(node):
+			node.visible = true
+	_modal_hidden_hud_nodes.clear()
 
 
 func _start_state_polling() -> void:
@@ -3205,11 +3247,20 @@ func _hide_settings_panel() -> void:
 func _prepare_modal_layer(active_modal: String) -> void:
 	# Keep modal presentation deterministic: CanvasLayer state is independent
 	# from GameView.visible, so every modal entry point normalizes it first.
+	# 只有战斗视图才保留战斗 HUD；菜单、大厅等视图打开设置时不能冒出回合、战报等战斗元素。
+	var in_battle := _current_view == "game"
 	if hud_layer != null and is_instance_valid(hud_layer):
+		# 设置/暂停/教学/结算等浮层本身就挂在 HUD CanvasLayer 下(main.tscn: SettingsPanel
+		# 的 parent 是 GameView/HUD),整层隐藏会让主菜单点「设置」完全没反应。
+		# 所以层本身保持可见,只收起战斗专用元素,回到战斗时由 _show_hud() 还原。
 		hud_layer.visible = true
 		hud_layer.transform = Transform2D.IDENTITY
+		if in_battle:
+			_restore_battle_hud_nodes()
+		else:
+			_hide_battle_hud_nodes()
 	if battle_backdrop_layer != null and is_instance_valid(battle_backdrop_layer):
-		battle_backdrop_layer.visible = true
+		battle_backdrop_layer.visible = in_battle
 		battle_backdrop_layer.transform = Transform2D.IDENTITY
 	if settings_panel != null and is_instance_valid(settings_panel):
 		_center_panel_in_viewport(settings_panel, Vector2(720, 630))
@@ -4132,15 +4183,36 @@ func _show_confirm(title: String, body: String, on_yes: Callable, on_no: Callabl
 		confirm_title_label.text = title
 	if confirm_body_label != null and is_instance_valid(confirm_body_label):
 		confirm_body_label.text = body
+	_ensure_confirm_overlay()
 	if confirm_dialog != null and is_instance_valid(confirm_dialog):
+		# 确认框必须不透明:半透明底板会让下层页面的文字透上来和确认文案叠在一起,
+		# 玩家分不清哪句是"真的要清空进度"的警告。
+		confirm_dialog.add_theme_stylebox_override("panel", VisualTokens.surface(Color("#111b29fa"), VisualTokens.GOLD, 24))
 		confirm_dialog.visible = true
 		# 2026-08-09:grab focus 到默认按钮 = No(更安全,误按不会真退出)
 		UIPanelFocus.grab_on_show(confirm_dialog, confirm_no_btn)
 
 
+# 模态压暗层:挡住下层页面的点击与视觉干扰,确认框关闭时一起隐藏。
+func _ensure_confirm_overlay() -> void:
+	if confirm_dialog == null or not is_instance_valid(confirm_dialog):
+		return
+	if _confirm_overlay == null or not is_instance_valid(_confirm_overlay):
+		_confirm_overlay = ColorRect.new()
+		_confirm_overlay.name = "ConfirmOverlay"
+		_confirm_overlay.color = Color(0.02, 0.03, 0.05, 0.62)
+		_confirm_overlay.mouse_filter = Control.MOUSE_FILTER_STOP
+		add_child(_confirm_overlay)
+		move_child(_confirm_overlay, confirm_dialog.get_index())
+		_confirm_overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	_confirm_overlay.visible = true
+
+
 func _hide_confirm() -> void:
 	_confirm_yes_callback = Callable()
 	_confirm_no_callback = Callable()
+	if _confirm_overlay != null and is_instance_valid(_confirm_overlay):
+		_confirm_overlay.visible = false
 	if confirm_dialog != null and is_instance_valid(confirm_dialog):
 		confirm_dialog.visible = false
 

@@ -13,6 +13,7 @@ var unit_nodes: Dictionary = {}
 var texture_cache: Dictionary = {}
 var material_cache: Dictionary = {}
 var feature_counts: Dictionary = {}
+var shadow_material: StandardMaterial3D = null
 
 func setup(map_model: RefCounted) -> void:
 	model = map_model
@@ -92,6 +93,44 @@ func _material(color: Color) -> StandardMaterial3D:
 
 func _color(key: String) -> Color:
 	return Color(String(model.rules.palette[key]))
+
+
+# 单位脚下的柔和暗盘：立绘是朝向镜头的贴纸，没有投影会显得浮在舞台上。
+# 贴图与材质只建一次，所有单位共用。
+func _ground_shadow() -> StandardMaterial3D:
+	if shadow_material == null:
+		var gradient := Gradient.new()
+		gradient.set_color(0, Color(1, 1, 1, 1))
+		gradient.set_color(1, Color(1, 1, 1, 0))
+		# 阵营圆盘会盖住中心，所以外圈必须留足浓度，否则整块阴影看不见。
+		gradient.add_point(0.6, Color(1, 1, 1, 0.95))
+		gradient.add_point(0.9, Color(1, 1, 1, 0.55))
+		var texture := GradientTexture2D.new()
+		texture.gradient = gradient
+		texture.fill = GradientTexture2D.FILL_RADIAL
+		texture.fill_from = Vector2(0.5, 0.5)
+		texture.fill_to = Vector2(1.0, 0.5)
+		texture.width = 128
+		texture.height = 128
+		shadow_material = StandardMaterial3D.new()
+		shadow_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		shadow_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+		shadow_material.albedo_color = Color(0.05, 0.07, 0.06, 0.6)
+		shadow_material.albedo_texture = texture
+	return shadow_material
+
+
+func _add_ground_shadow(anchor: Node3D, at: Vector3) -> void:
+	var disc := MeshInstance3D.new()
+	disc.name = "GroundShadow"
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2(0.96, 0.96)
+	disc.mesh = mesh
+	disc.material_override = _ground_shadow()
+	# 阴影不能越出所在格子：驻军前移时圆盘会伸到邻格，邻格更低时就会悬空。
+	disc.position = Vector3(clampf(at.x, -0.02, 0.02), 0.012, clampf(at.z, -0.02, 0.02))
+	disc.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	anchor.add_child(disc)
 
 func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, color: Color) -> MeshInstance3D:
 	var instance := MeshInstance3D.new()
@@ -254,6 +293,8 @@ func _build_unit(entry: Dictionary) -> void:
 	if not String(model.cell(p).get("feature", "")).is_empty():
 		sprite.position += Vector3(0.22,0,0.22)
 	anchor.add_child(sprite)
+	# 暗盘跟着角色走，驻军前移时阴影不会留在格子正中。
+	_add_ground_shadow(anchor, Vector3(sprite.position.x, 0.0, sprite.position.z))
 	if int(entry.get("hp",-1))>=0 and int(entry.get("max_hp",-1))>0:
 		var label := Label3D.new()
 		label.name = "HealthLabel"

@@ -14,6 +14,7 @@ const MenuTheme = preload("res://scripts/ui/menu_theme.gd")
 const MainlineTheme = preload("res://scripts/ui/mainline_theme.gd")
 const StatusBadge = preload("res://scripts/ui/_components/status_badge.gd")
 const SectionHeader = preload("res://scripts/ui/_components/section_header.gd")
+const SaveLabelText = preload("res://scripts/ui/save_label_text.gd")
 
 const _DEFAULT_MAINLINE_ID := "chapter_01_steel_rebellion"
 const _MANUAL_SLOT_COUNT := 3
@@ -84,7 +85,7 @@ func _ready() -> void:
 	if ml_back_btn != null and is_instance_valid(ml_back_btn):
 		ml_back_btn.pressed.connect(_on_ml_back_pressed)
 	if ml_abandon_btn != null and is_instance_valid(ml_abandon_btn):
-		ml_abandon_btn.pressed.connect(_on_ml_abandon_pressed)
+		ml_abandon_btn.pressed.connect(_confirm_abandon_mainline)
 	if ml_prep_start_btn != null and is_instance_valid(ml_prep_start_btn):
 		ml_prep_start_btn.pressed.connect(_on_prepare_start_pressed)
 	if ml_prep_complete_btn != null and is_instance_valid(ml_prep_complete_btn):
@@ -181,7 +182,17 @@ func _on_responsive_prepare_action(action: String) -> void:
 		"start":
 			_on_prepare_start_pressed()
 		"abandon":
-			_on_ml_abandon_pressed()
+			_confirm_abandon_mainline()
+
+
+# 放弃主线会清空当前进度且不可恢复,必须先确认。
+# 确认弹窗默认焦点在「取消」,误按回车不会真的放弃。
+func _confirm_abandon_mainline() -> void:
+	_main._show_confirm(
+		"放弃主线",
+		"放弃后当前主线进度会被清空，且无法恢复。\n确定要放弃吗？",
+		Callable(self, "_on_ml_abandon_pressed")
+	)
 
 
 func _set_prepare_action_status(message: String, is_error: bool = false) -> void:
@@ -920,7 +931,7 @@ func _on_prepare_complete_response(body: Variant, code: int) -> void:
 	if body is Dictionary:
 		var auto_save: Variant = body.get("auto_save", {})
 		if auto_save is Dictionary and auto_save.has("label"):
-			_main._show_auto_save_toast("💾 自动存档完毕 ✓  %s" % str(auto_save.get("label", "")), 1800.0)
+			_main._show_auto_save_toast("💾 自动存档完毕 ✓  %s" % SaveLabelText.readable_auto_label(str(auto_save.get("label", "")), _main._active_mainline_id), 1800.0)
 	_main._update_status("✅ 准备完成,自动存档已写,可以开始战斗")
 	_set_prepare_action_status("准备完成，自动存档已写入，可以开始战斗。")
 
@@ -1891,7 +1902,7 @@ func _on_mainline_advance_response(body: Variant, code: int = 0) -> void:
 	# P0:服务端 /advance 写自动存档 → toast 提示(对齐 WebUI autoSaveToast)
 	var auto_save: Variant = body.get("auto_save", {})
 	if auto_save is Dictionary and auto_save.has("label"):
-		_main._show_auto_save_toast("💾 自动存档完毕 ✓  %s" % str(auto_save.get("label", "")), 1800.0)
+		_main._show_auto_save_toast("💾 自动存档完毕 ✓  %s" % SaveLabelText.readable_auto_label(str(auto_save.get("label", "")), _main._active_mainline_id), 1800.0)
 
 
 

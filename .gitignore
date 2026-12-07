@@ -135,4 +135,9 @@ game/.tmp/height-demo/
 /game/.tmp/
 # One-off map left by the formal height-map acceptance tool.
 /game/maps/custom/_-24976_a04a92.json
+# ===== Terrain art generation scratch =====
+# Intermediate model-generated textures, prompt files and seam-check contact
+# sheets. The accepted assets live in godot-client/assets/terrain/anime/ and the
+# prompts are recorded in docs/参考/二次元地形顶面贴图生成记录.md.
+tmp/
 

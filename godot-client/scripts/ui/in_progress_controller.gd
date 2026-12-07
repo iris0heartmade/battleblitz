@@ -93,7 +93,7 @@ func _render_full() -> void:
 		_render_suspend_row()
 		total += 1
 	if not _mainline_save_records.is_empty():
-		_render_section_title("📖  已存档的活动主线  (manual 槽且 mainline_id != \"\")")
+		_render_section_title("📖  已存档的活动主线  (手动存档且仍在进行中)")
 		for rec in _mainline_save_records:
 			_render_mainline_save_row(rec)
 		total += _mainline_save_records.size()
@@ -131,8 +131,8 @@ func _render_suspend_row() -> void:
 	info.fit_content = true
 	info.text = "[b]中断存档[/b] 对局 #%d\n[color=#d8c48a]%s · 触发点: %s[/color]" % [
 		int(_suspend_record.get("game_id", 0)),
-		str(_suspend_record.get("mainline_id", "自由战")),
-		str(_suspend_record.get("suspend_point", "manual")),
+		_readable_mainline(str(_suspend_record.get("mainline_id", ""))),
+		_readable_trigger(str(_suspend_record.get("suspend_point", "manual"))),
 	]
 	hbox.add_child(info)
 	var btn_box := VBoxContainer.new()
@@ -167,7 +167,7 @@ func _render_mainline_save_row(rec: Dictionary) -> void:
 	info.bbcode_enabled = true
 	info.fit_content = true
 	info.text = "[b]%s[/b]  ·  第 %d 章  ·  槽 %d\n[color=#d8c48a]%s[/color]" % [
-		mid, chidx, int(rec.get("slot_index", 0)) + 1,
+		_readable_mainline(mid), chidx, int(rec.get("slot_index", 0)) + 1,
 		label if label != "" else "(无标签)"
 	]
 	hbox.add_child(info)
@@ -190,6 +190,22 @@ func _render_mainline_save_row(rec: Dictionary) -> void:
 
 
 # ── Action callbacks ───────────────────────────────────────
+
+func _readable_mainline(mid: String) -> String:
+	# 用户可见文案不展示内部标识符；章节名由主线界面负责呈现。
+	if mid == "":
+		return "自由战"
+	return "主线存档"
+
+
+func _readable_trigger(point: String) -> String:
+	match point:
+		"manual":
+			return "手动"
+		"auto":
+			return "自动"
+	return point if point != "" else "未知"
+
 
 func _on_back_pressed() -> void:
 	_main._show_view("menu")

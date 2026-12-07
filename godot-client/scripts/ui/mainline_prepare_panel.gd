@@ -24,7 +24,7 @@ var _selected_hero_id := ""
 # P0-6:整备确认状态。未确认时 StartAction 视觉降档(disabled 态),
 # 让"完成整备 → 开始战斗"两步顺序在视觉上可读。
 var _prepare_confirmed: bool = false
-var _mission_expanded := false
+var _mission_expanded := true
 
 
 func _ready() -> void:
@@ -389,7 +389,12 @@ func _apply_theme() -> void:
 	# CompleteAction(确认)成为玩家视线第一焦点,StartAction 降为 secondary,
 	# 直到整备确认后再"激活"。这样能避免玩家直接跳过整备点开始。
 	MainlineTheme.apply_primary(%CompleteAction)
-	MainlineTheme.apply_danger(%AbandonAction)
+	# 「放弃主线」是破坏性操作(会清空进度):从主流程右侧挪到「返回章节」旁边并降为次要按钮,
+	# 不与「完成整备 → 开始战斗」并排,降低误触;真正的防线是控制器里的确认弹窗。
+	var action_bar := $Layout/ActionSafe/ActionBar as HBoxContainer
+	if action_bar != null:
+		action_bar.move_child(%AbandonAction, %BackAction.get_index() + 1)
+	MainlineTheme.apply_secondary(%AbandonAction)
 	MainlineTheme.apply_secondary(%StartAction)
 	# 未确认整备前 StartAction 视觉降一档(disabled 态),让完成整备的引导语义生效。
 	if not _prepare_confirmed:

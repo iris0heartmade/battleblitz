@@ -26,11 +26,20 @@ func setup(map_model: RefCounted) -> void:
 		material.albedo_texture = load(texture_path)
 		material.albedo_color = Color(String(model.settings.top_tints[key]))
 		material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		# 顶面 UV 按世界坐标铺开，必须允许重复采样，否则远处格子会被钳制成边缘拉伸。
+		material.uv1_scale = Vector3(1, 1, 1)
+		material.texture_repeat = true
 		materials[key] = material
 		var side := StandardMaterial3D.new()
 		side.albedo_texture = load(String(model.settings.side_textures[key]))
 		side.roughness = 0.95
 		side.texture_filter = BaseMaterial3D.TEXTURE_FILTER_LINEAR_WITH_MIPMAPS_ANISOTROPIC
+		side.texture_repeat = true
+		# 侧面统一压暗一档：顶亮侧暗，平面之间不再糊成一片。
+		# 缺配置时保持原样（白色），旧地图文件与旧配置不会因此变黑。
+		var side_tints: Dictionary = model.settings.get("side_tints", {})
+		if side_tints.has(key):
+			side.albedo_color = Color(String(side_tints[key]))
 		side_materials[key] = side
 		var rim := StandardMaterial3D.new()
 		rim.albedo_color = Color(String(model.settings.rim_colors[key]))
@@ -89,8 +98,7 @@ func _build_cell(p: Vector2i) -> void:
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
 	tool.set_material(materials[model.cell(p).terrain])
-	var turns := (p.x * 17 + p.y * 31) % 4 if model.cell(p).terrain != "water" else 0
-	_quad(tool, corners, Vector3.UP, turns)
+	_quad_top(tool, corners)
 	var mesh := tool.commit()
 	var sides := SurfaceTool.new()
 	sides.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -103,7 +111,13 @@ func _build_cell(p: Vector2i) -> void:
 	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	for i in 4:
 		var neighbor: Vector2i = p + dirs[i]
-		var bottom: float = model.surface(neighbor).y if model.contains(neighbor) else float(model.settings.base_height)
+		var bottom: float
+		if model.contains(neighbor):
+			bottom = model.surface(neighbor).y
+		else:
+			# 边界外侧底面默认用配置的底座高度；但边缘格自身比底座更低时必须跟着下沉，
+			# 否则下面的 bottom >= center.y 会跳过侧面，低洼边缘格会整格悬空。
+			bottom = minf(float(model.settings.base_height), _edge_floor(center.y))
 		if bottom >= center.y:
 			continue
 		var a: Vector3 = corners[i]
@@ -129,6 +143,23 @@ func _build_cell(p: Vector2i) -> void:
 	shape.shape = mesh.create_trimesh_shape()
 	body.add_child(shape)
 	instance.add_child(body)
+
+func _edge_floor(top_y: float) -> float:
+	# 边缘格侧面至少要有多深：顶沿厚度 + 最小侧面高度，保证任何合法高度都有侧面。
+	var min_side: float = float(model.settings.get("edge_min_side", 0.4))
+	return top_y - float(model.settings.rim_depth) - min_side
+
+func _quad_top(tool: SurfaceTool, vertices: Array) -> void:
+	# 顶面按世界坐标连续取样：贴图跨越多格平铺，不会出现"每格一整张图"的重复花纹。
+	# 贴图覆盖范围由 top_uv_span 控制（单位：格）。
+	face_count += 1
+	var span: float = maxf(float(model.settings.get("top_uv_span", 4.0)), 0.25)
+	var cell: float = float(model.settings.cell_size)
+	for i in [0, 1, 2, 0, 2, 3]:
+		tool.set_normal(Vector3.UP)
+		var point: Vector3 = vertices[i]
+		tool.set_uv(Vector2(point.x / (cell * span), point.z / (cell * span)))
+		tool.add_vertex(point)
 
 func _quad(tool: SurfaceTool, vertices: Array, normal: Vector3, turns: int = 0) -> void:
 	face_count += 1

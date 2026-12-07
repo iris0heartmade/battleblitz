@@ -29,6 +29,8 @@ godot --headless --editor --path godot-client --quit
 
 ## 检查
 
+默认按改动范围运行相关专项，不必每次执行全部检查或全量后端测试。菜单改动检查对应菜单流程，贴图改动需核对真实渲染效果；发布、共享规则变动和大型重构时再评估扩大范围。具体安排见[下一阶段任务与增量验证](../docs/superpowers/plans/2026-12-07-下一阶段任务与增量验证.md)。
+
 ```powershell
 godot --headless --path godot-client res://tools/smoke_test.tscn
 godot --headless --path godot-client --script res://tools/menu_redesign_test.gd

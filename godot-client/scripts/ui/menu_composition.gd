@@ -38,6 +38,15 @@ func setup(menu: Control) -> void:
 	_entry("CenterContainer/GroupRow/MultiCard/LobbyButton", "◇  自由对战", navigation)
 	_entry("CenterContainer/FooterRow/SavesButton", "◇  旅程档案", navigation)
 	_entry("CenterContainer/FooterRow/SettingsButton", "◇  设置", navigation)
+	# 右下角辅助按钮直接压在插画上，明暗交界处（人群、深色头发）文字会糊掉；
+	# 加一块半透明纸色底衬把按钮和插画隔开，文字始终可读。
+	var plate := Panel.new()
+	plate.name = "TitleToolsPlate"
+	plate.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var plate_box := Visual.surface(Color(1, 0.99, 0.94, 0.66), Color(GOLD, 0.55), 10)
+	plate_box.set_corner_radius_all(10)
+	plate.add_theme_stylebox_override("panel", plate_box)
+	page.add_child(plate)
 	var tools := HBoxContainer.new()
 	tools.name = "TitleTools"
 	tools.add_theme_constant_override("separation", 16)
@@ -106,6 +115,10 @@ func layout() -> void:
 	var tools := page.get_node("TitleTools") as HBoxContainer
 	tools.position = Vector2(extent.x * 0.68, extent.y * 0.91)
 	tools.size = Vector2(extent.x * 0.27, 44)
+	var plate := page.get_node_or_null("TitleToolsPlate") as Control
+	if plate != null:
+		plate.position = tools.position - Vector2(18, 9)
+		plate.size = tools.size + Vector2(36, 18)
 
 func _process(_delta: float) -> void:
 	if page == null or not page.visible:

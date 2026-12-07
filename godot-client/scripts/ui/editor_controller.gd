@@ -12,6 +12,16 @@ signal back_requested
 signal map_saved(map_data)
 
 const MenuTheme = preload("res://scripts/ui/menu_theme.gd")
+const Visual = preload("res://scripts/ui/visual_tokens.gd")
+
+## 右侧面板的分组小标题（节点名, 文字）；布局见 _layout_editor_panel()。
+const _PANEL_CAPTIONS := [
+	["CapMap", "地图"],
+	["CapSaved", "已保存地图"],
+	["CapMode", "编辑模式"],
+	["CapSize", "画布尺寸"],
+	["CapFile", "文件操作"],
+]
 
 var unit_label_fn: Callable = Callable()
 
@@ -89,6 +99,15 @@ func _ready() -> void:
 	elevation_selection.add_theme_font_size_override("font_size",18)
 	$EditorHud/EditorPanel.add_child(elevation_selection)
 	elevation_selection.hide()
+	# 分组小标题：让「哪些控件属于同一件事」在视觉上一眼可辨。
+	for item in _PANEL_CAPTIONS:
+		var caption := Label.new()
+		caption.name = item[0]
+		caption.text = item[1]
+		caption.add_theme_font_size_override("font_size", 19)
+		caption.add_theme_color_override("font_color", Visual.GOLD_LIGHT)
+		$EditorHud/EditorPanel.add_child(caption)
+	_layout_editor_panel()
 	editor_new_btn.pressed.connect(_on_editor_new_pressed)
 	editor_save_btn.pressed.connect(_on_editor_save_pressed)
 	editor_load_btn.pressed.connect(_on_editor_load_pressed)
@@ -117,6 +136,59 @@ func open() -> void:
 	if editor_status != null and is_instance_valid(editor_status):
 		editor_status.text = "地图编辑器已就绪。"
 	NetworkClient.list_editor_maps(Callable(self, "_on_editor_maps_response"))
+
+
+## 把面板里绝对定位的控件重排成「分组 + 固定槽位」。
+## 模式相关控件（地形/地表/单位/高度）共用同一组槽位：切换模式时只换内容、面板不跳动，
+## 也不会因为当前模式隐藏了控件就在面板中间留一大块空白。
+func _layout_editor_panel() -> void:
+	var panel := $EditorHud/EditorPanel as Control
+	if panel == null:
+		return
+	_slot(panel.get_node_or_null("EditorTitle"), 24, 20, 456, 42)
+	# 地图：名称 + 群系
+	_slot(panel.get_node_or_null("CapMap"), 24, 74, 456, 26)
+	_slot(editor_map_name_input, 24, 104, 456, 54)
+	_slot(editor_biome_option, 24, 166, 324, 54)
+	_slot(editor_apply_biome_btn, 360, 166, 120, 54)
+	# 已保存地图：选择 + 加载
+	_slot(panel.get_node_or_null("CapSaved"), 24, 232, 456, 26)
+	_slot(editor_map_select_option, 24, 262, 324, 54)
+	_slot(editor_load_btn, 360, 262, 120, 54)
+	# 编辑模式：模式下拉 + 模式行 A(412) / 模式行 B(474)
+	_slot(panel.get_node_or_null("CapMode"), 24, 328, 456, 26)
+	_slot(editor_mode_option, 24, 358, 456, 54)
+	_slot(editor_terrain_option, 24, 412, 456, 54)
+	_slot(editor_surface_option, 24, 412, 222, 54)
+	_slot(editor_surface_owner_option, 258, 412, 222, 54)
+	_slot(editor_unit_tool_option, 24, 412, 222, 54)
+	_slot(editor_unit_option, 258, 412, 222, 54)
+	_slot(editor_unit_color_option, 24, 474, 222, 54)
+	_slot(editor_unit_level_option, 258, 474, 222, 54)
+	_slot(elevation_input, 24, 412, 222, 54)
+	_slot(elevation_apply, 258, 412, 222, 54)
+	_slot(elevation_selection, 24, 474, 456, 46)
+	_slot(editor_status, 24, 536, 456, 46)
+	# 画布尺寸：宽 + 高 + 应用
+	_slot(panel.get_node_or_null("CapSize"), 24, 594, 456, 26)
+	_slot(editor_width_option, 24, 624, 132, 54)
+	_slot(editor_height_option, 168, 624, 132, 54)
+	_slot(editor_resize_btn, 312, 624, 168, 54)
+	# 文件操作：新建/保存、撤销/重做、删除，最后是返回
+	_slot(panel.get_node_or_null("CapFile"), 24, 690, 456, 26)
+	_slot(editor_new_btn, 24, 720, 222, 54)
+	_slot(editor_save_btn, 258, 720, 222, 54)
+	_slot(editor_undo_btn, 24, 782, 222, 54)
+	_slot(editor_redo_btn, 258, 782, 222, 54)
+	_slot(editor_delete_btn, 24, 844, 456, 54)
+	_slot(editor_back_btn, 24, 906, 456, 54)
+
+
+func _slot(node: Control, x: float, y: float, w: float, h: float) -> void:
+	if node == null or not is_instance_valid(node):
+		return
+	node.position = Vector2(x, y)
+	node.size = Vector2(w, h)
 
 
 func request_undo() -> void:
@@ -188,6 +260,18 @@ func _setup_editor_options() -> void:
 	if editor_map_name_input != null and is_instance_valid(editor_map_name_input):
 		if editor_map_name_input.text.strip_edges() == "":
 			editor_map_name_input.text = "自定义地图"
+	# 已保存地图列表要等服务端返回；先放一条占位项，避免玩家看到空下拉框，
+	# 同时把「加载/删除」关掉，防止对空选择误操作。
+	if editor_map_select_option != null and is_instance_valid(editor_map_select_option):
+		editor_map_select_option.clear()
+		editor_map_select_option.add_item("读取已保存地图…")
+		editor_map_select_option.select(0)
+		_editor_map_ids = []
+		_selected_editor_map_id = ""
+	if editor_load_btn != null and is_instance_valid(editor_load_btn):
+		editor_load_btn.disabled = true
+	if editor_delete_btn != null and is_instance_valid(editor_delete_btn):
+		editor_delete_btn.disabled = true
 	_update_editor_mode_controls()
 
 

@@ -1263,6 +1263,54 @@ func _ready() -> void:
 		"a clicked prepare action must provide feedback inside the visible panel")
 	prepare_check.queue_free()
 
+	# ── 回归:主菜单打开设置必须真的显示面板且不泄漏战斗 HUD,回到战斗必须还原 ──
+	# 设置面板挂在 GameView/HUD 这个 CanvasLayer 下(main.tscn),整层隐藏会让主菜单点「设置」没反应。
+	# main_check 在上面已被 queue_free,这里另起一个独立实例,互不影响。
+	var settings_scene: PackedScene = load("res://scenes/main.tscn")
+	var settings_check: Node = settings_scene.instantiate()
+	add_child(settings_check)
+	await get_tree().process_frame
+	var hud_layer_check := settings_check.get_node("GameView/HUD") as CanvasLayer
+	var settings_panel_check := settings_check.get_node("GameView/HUD/SettingsPanel") as Panel
+	var hud_probe_names: Array[String] = ["TopLeft", "TopRight", "BottomLeft", "BottomRight", "CORoster"]
+	settings_check.call("_show_view", "game")
+	await get_tree().process_frame
+	var hud_baseline: Dictionary = {}
+	for probe_name in hud_probe_names:
+		var probe := hud_layer_check.get_node_or_null(probe_name) as CanvasItem
+		if probe != null:
+			hud_baseline[probe_name] = probe.visible
+	settings_check.call("_show_view", "menu")
+	await get_tree().process_frame
+	settings_check.call("_show_settings_panel")
+	await get_tree().process_frame
+	_assert_true("Settings opens from main menu", settings_panel_check.visible and settings_panel_check.is_visible_in_tree(),
+		"opening settings outside battle must actually show the panel, not just flip a flag")
+	for probe_name in hud_baseline.keys():
+		var probe_menu := hud_layer_check.get_node_or_null(probe_name) as CanvasItem
+		_assert_true("Menu settings hides battle HUD %s" % probe_name, probe_menu != null and not probe_menu.visible,
+			"settings opened from the menu must not leak battle HUD elements")
+	settings_check.call("_hide_settings_panel")
+	settings_check.call("_show_view", "game")
+	await get_tree().process_frame
+	for probe_name in hud_baseline.keys():
+		var probe_game := hud_layer_check.get_node_or_null(probe_name) as CanvasItem
+		_assert_eq("Battle HUD %s restored" % probe_name, probe_game != null and probe_game.visible, bool(hud_baseline[probe_name]),
+			"returning to battle must restore the HUD elements hidden while settings was open")
+	settings_check.call("_show_view", "menu")
+	await get_tree().process_frame
+	settings_check.queue_free()
+	await get_tree().process_frame
+
+	# ── 回归:自动存档 label 不得把内部主线 id 显示给玩家 ──
+	var save_label_text: GDScript = load("res://scripts/ui/save_label_text.gd")
+	_assert_eq("Auto save label maps chapter end", save_label_text.readable_auto_label("chapter_01_steel_rebellion-结束", "chapter_01_steel_rebellion"), "章节结算后自动存档",
+		"server-side auto-save labels embed the internal mainline id and must be shown as readable text")
+	_assert_eq("Auto save label maps prep complete", save_label_text.readable_auto_label("chapter_01_steel_rebellion-准备", "chapter_01_steel_rebellion"), "战前准备完成后自动存档",
+		"prep-complete auto-save labels must also be readable")
+	_assert_true("Auto save label hides internal id", not save_label_text.readable_auto_label("chapter_01_steel_rebellion-结束", "chapter_01_steel_rebellion").contains("chapter_"),
+		"player-facing save text must never contain the internal mainline identifier")
+
 	print("---")
 	print("Passed: %d   Failed: %d" % [_passed, _failed])
 	if _failed > 0:

@@ -18,6 +18,7 @@ extends Control
 ## 节点路径相对 SavesView: $SaveFrame/<X>(原 main.gd 用 $SavesView/SaveFrame/<X>)
 
 const MenuTheme = preload("res://scripts/ui/menu_theme.gd")
+const SaveLabelText = preload("res://scripts/ui/save_label_text.gd")
 # Components registered with class_name — use global name, not preload
 # (preload on a script with class_name returns GDScript resource without .new())
 
@@ -116,7 +117,7 @@ func _build_manual_rows() -> void:
 	for slot_index in range(_MANUAL_SLOT_COUNT):
 		var row := PanelContainer.new()
 		row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		row.custom_minimum_size = Vector2(0, 110)
+		row.custom_minimum_size = Vector2(0, 100)
 		var row_surface := preload("res://scripts/ui/visual_tokens.gd").surface()
 		row_surface.border_width_left = 3
 		row_surface.border_color = MenuTheme.C_GOLD
@@ -139,7 +140,7 @@ func _build_manual_rows() -> void:
 		status.bbcode_enabled = true
 		status.fit_content = true
 		status.scroll_active = false
-		status.custom_minimum_size = Vector2(0, 96)
+		status.custom_minimum_size = Vector2(0, 64)
 		hbox.add_child(status)
 		# Buttons vertical group
 		var btn_box := VBoxContainer.new()
@@ -149,17 +150,17 @@ func _build_manual_rows() -> void:
 		btn_box.add_theme_constant_override("separation", 4)
 		var resume_btn := Button.new()
 		resume_btn.text = "▶ 继续"
-		resume_btn.custom_minimum_size = Vector2(0, 36)
+		resume_btn.custom_minimum_size = Vector2(0, 32)
 		MenuTheme.apply_primary_button_theme(resume_btn, MenuTheme.FS_BTN)
 		resume_btn.pressed.connect(_on_manual_resume_pressed.bind(slot_index))
 		btn_box.add_child(resume_btn)
 		var action_row := ButtonRow.new()
-		action_row.custom_minimum_size = Vector2(0, 36)
+		action_row.custom_minimum_size = Vector2(0, 32)
 		var delete_btn := action_row.add_button("🗑 删除", ButtonRow.ButtonKind.DANGER)
-		delete_btn.custom_minimum_size = Vector2(150, 36)
+		delete_btn.custom_minimum_size = Vector2(150, 32)
 		delete_btn.pressed.connect(_on_manual_delete_pressed.bind(slot_index))
 		var overwrite_btn := action_row.add_button("💾 覆盖", ButtonRow.ButtonKind.SECONDARY)
-		overwrite_btn.custom_minimum_size = Vector2(150, 36)
+		overwrite_btn.custom_minimum_size = Vector2(150, 32)
 		overwrite_btn.pressed.connect(_on_manual_overwrite_pressed.bind(slot_index))
 		btn_box.add_child(action_row)
 		hbox.add_child(btn_box)
@@ -316,14 +317,14 @@ func _render_auto_row() -> void:
 	var hbox := HBoxContainer.new()
 	hbox.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	hbox.add_theme_constant_override("separation", MenuTheme.GAP_M)
-	var label := _format_save_name(str(_auto_record.get("label", "")))
+	var label := SaveLabelText.readable_auto_label(str(_auto_record.get("label", "")), str(_auto_record.get("mainline_id", "")))
 	var mid := str(_auto_record.get("mainline_id", ""))
 	var chidx := int(_auto_record.get("chapter_index", 0)) + 1
 	var info := RichTextLabel.new()
 	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	info.bbcode_enabled = true
 	info.fit_content = true
-	info.text = "[b]%s[/b]\n[color=#d8c48a]%s · 第 %d 章 · 自动[/color]" % [_bb(label), mid if mid != "" else "—", chidx]
+	info.text = "[b]%s[/b]\n[color=#d8c48a]%s · 第 %d 章 · 自动[/color]" % [_bb(label), _readable_mainline(mid), chidx]
 	hbox.add_child(info)
 	var load_btn := Button.new()
 	load_btn.text = "▶ 载入(会清除自动)"
@@ -354,20 +355,20 @@ func _render_suspend_row() -> void:
 	info.bbcode_enabled = true
 	info.fit_content = true
 	info.text = "[b]中断存档[/b] 对局 #%d\n[color=#d8c48a]%s · 触发点: %s[/color]" % [
-		game_id, mid if mid != "" else "自由战", str(_suspend_record.get("suspend_point", "manual"))
+		game_id, _readable_mainline(mid), _readable_trigger(str(_suspend_record.get("suspend_point", "manual")))
 	]
 	hbox.add_child(info)
 	var btn_box := VBoxContainer.new()
 	btn_box.add_theme_constant_override("separation", 4)
 	var resume_btn := Button.new()
 	resume_btn.text = "▶ 继续"
-	resume_btn.custom_minimum_size = Vector2(180, 36)
+	resume_btn.custom_minimum_size = Vector2(180, 32)
 	MenuTheme.apply_primary_button_theme(resume_btn, MenuTheme.FS_BTN)
 	resume_btn.pressed.connect(_on_suspend_resume_pressed)
 	btn_box.add_child(resume_btn)
 	var discard_btn := Button.new()
 	discard_btn.text = "🗑 放弃"
-	discard_btn.custom_minimum_size = Vector2(180, 36)
+	discard_btn.custom_minimum_size = Vector2(180, 32)
 	MenuTheme.apply_button_theme(discard_btn, MenuTheme.FS_BTN)
 	discard_btn.pressed.connect(_on_suspend_discard_pressed)
 	btn_box.add_child(discard_btn)
@@ -568,8 +569,28 @@ func _format_save_status(status: String) -> String:
 			return "进行中"
 		"finished":
 			return "已结束"
+		"manual":
+			return "手动"
+		"auto":
+			return "自动"
 		_:
 			return status
+
+
+func _readable_mainline(mid: String) -> String:
+	# 用户可见文案不展示内部标识符；章节名由主线界面负责呈现。
+	if mid == "":
+		return "自由战"
+	return "主线存档"
+
+
+func _readable_trigger(point: String) -> String:
+	match point:
+		"manual":
+			return "手动"
+		"auto":
+			return "自动"
+	return point if point != "" else "未知"
 
 
 func _save_option_label(record: Dictionary) -> String:
@@ -577,11 +598,18 @@ func _save_option_label(record: Dictionary) -> String:
 		return "存档"
 	var kind := str(record.get("kind", "manual"))
 	if kind == "suspend":
-		return "中断存档 game #%d" % int(record.get("game_id", 0))
-	var label := _format_save_name(str(record.get("label", "")))
+		return "中断存档 · 对局 #%d" % int(record.get("game_id", 0))
+	var mid := str(record.get("mainline_id", ""))
+	var label := ""
+	if kind == "auto":
+		# 自动存档 label 由后端拼了内部 id,必须转成可读文案。
+		label = SaveLabelText.readable_auto_label(str(record.get("label", "")), mid)
+	else:
+		label = _format_save_name(str(record.get("label", "")))
 	if label == "":
-		label = "%s slot %d" % [kind, int(record.get("slot_index", 0)) + 1]
-	return "%s · %s" % [label, kind]
+		label = "存档槽 %d" % (int(record.get("slot_index", 0)) + 1)
+	var kind_lbl := "自动" if kind == "auto" else "手动"
+	return "%s · %s" % [label, kind_lbl]
 
 
 func _save_records_from_response(body: Variant) -> Array:

@@ -2,6 +2,13 @@ extends RefCounted
 ## 非战场页面公共入口。仅移除命名装饰和设置继承主题，不触碰业务或语义色。
 const Visual = preload("res://scripts/ui/visual_tokens.gd")
 
+## 设置页左侧分类与右侧行的对应关系；面板高度按其中最高的一栏收紧。
+const _SETTINGS_GROUPS := {
+	"个人资料": ["NameRow", "ColorRow"],
+	"显示与阅读": ["FontRow", "ThemeRow"],
+	"声音": ["AudioRow"],
+}
+
 static func apply(page: Control) -> void:
 	page.theme = Visual.create_theme()
 	_style_shell(page)
@@ -88,7 +95,7 @@ static func _settings_categories(page: Control) -> void:
 	nav.position = Vector2(36, 108)
 	nav.size = Vector2(188, 320)
 	nav.add_theme_constant_override("separation", 12)
-	var groups := {"个人资料": ["NameRow", "ColorRow"], "显示与阅读": ["FontRow", "ThemeRow"], "声音": ["AudioRow"]}
+	var groups := _SETTINGS_GROUPS
 	for category in groups:
 		var button := Button.new()
 		button.text = category
@@ -126,7 +133,7 @@ static func lobby_cards(page: Control) -> void:
 	choose.get_node("ChooseSubtitle").text = "创建你的战场，或加入同伴的征程"
 	for card_name in ["CreateCard", "JoinCard"]:
 		var card := choose.get_node("ChooseBtnRow/" + card_name) as Panel
-		card.custom_minimum_size = Vector2(520, 290)
+		card.custom_minimum_size = Vector2(520, 264)
 		card.add_theme_stylebox_override("panel", Visual.surface(Visual.RAISED, Visual.LINE, 24))
 		var content := card.get_node(card_name + "Inner") as VBoxContainer
 		content.offset_left = 30
@@ -134,6 +141,8 @@ static func lobby_cards(page: Control) -> void:
 		content.offset_right = -30
 		content.offset_bottom = -28
 		content.add_theme_constant_override("separation", 26)
+		# 内容垂直居中：卡片高度大于内容时，多余空间上下均分，不再在按钮下方留一条空白带。
+		content.alignment = BoxContainer.ALIGNMENT_CENTER
 		for child in content.get_children():
 			if child is Label:
 				child.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
@@ -146,6 +155,58 @@ static func lobby_cards(page: Control) -> void:
 static func _settings_geometry(page: Control) -> void:
 	if not page.visible:
 		return
-	page.size.x = 1020
-	page.position.x = (page.get_viewport_rect().size.x - 1020) * 0.5
+	fit_settings_panel(page)
+	# main._prepare_modal_layer 在打开设置时会把面板重新居中成固定尺寸(720x630)，
+	# 所以下一帧再收紧一次，保证玩家最终看到的是按内容收紧后的面板。
+	var tree := page.get_tree()
+	if tree != null:
+		tree.process_frame.connect(_refit_settings_panel.bind(page), CONNECT_ONE_SHOT)
+
+
+static func _refit_settings_panel(page: Control) -> void:
+	if page != null and is_instance_valid(page):
+		fit_settings_panel(page)
+
+
+## 设置面板按内容收紧：宽度固定 1020（左侧分类导航要占 260），
+## 高度 = 上下留白 + 三个分类里最高的一栏内容，切换分类时面板不会跳变，
+## 内容下方也不再留一大片空白。
+static func fit_settings_panel(page: Control) -> void:
+	if page == null or not is_instance_valid(page) or not page.visible:
+		return
+	var rows := page.get_node_or_null("SettingsList") as VBoxContainer
+	if rows == null:
+		return
+	var height := 90.0 + _settings_content_height(rows) + 72.0
+	var nav := page.get_node_or_null("CategoryNav") as Control
+	if nav != null:
+		height = maxf(height, nav.position.y + nav.get_combined_minimum_size().y + 36.0)
+	height = minf(height, page.get_viewport_rect().size.y - 96.0)
+	page.anchor_left = 0.5
+	page.anchor_top = 0.5
+	page.anchor_right = 0.5
+	page.anchor_bottom = 0.5
+	page.offset_left = -510.0
+	page.offset_right = 510.0
+	page.offset_top = -height * 0.5
+	page.offset_bottom = height * 0.5
 	page.add_theme_stylebox_override("panel", Visual.surface(Visual.INK, Visual.LINE, 24))
+
+
+## 量出「每个分类单独显示」时 SettingsList 的最小高度，取其中最高的一栏；量完立刻还原可见性。
+static func _settings_content_height(rows: VBoxContainer) -> float:
+	var backup := {}
+	for group in _SETTINGS_GROUPS:
+		for row_name in _SETTINGS_GROUPS[group]:
+			var row := rows.get_node_or_null(row_name) as Control
+			if row != null:
+				backup[row_name] = row.visible
+	var tallest := 0.0
+	for group in _SETTINGS_GROUPS:
+		var group_rows: Array = _SETTINGS_GROUPS[group]
+		for row_name in backup:
+			(rows.get_node(row_name) as Control).visible = row_name in group_rows
+		tallest = maxf(tallest, rows.get_combined_minimum_size().y)
+	for row_name in backup:
+		(rows.get_node(row_name) as Control).visible = backup[row_name]
+	return tallest
