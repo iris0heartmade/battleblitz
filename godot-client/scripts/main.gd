@@ -131,9 +131,11 @@ var _modal_hidden_hud_nodes: Array[CanvasItem] = []
 # TextureRect 由 _set_unit_info_portrait 程序化写入。
 @onready var hero_portrait_panel: Panel = $GameView/HUD/InfoPanel/UnitPortraitPanel
 @onready var hero_portrait_caption: Label = $GameView/HUD/InfoPanel/UnitPortraitPanel/Caption
-@onready var turn_banner: ColorRect = $GameView/TurnBannerFrame
-@onready var turn_banner_label: Label = $GameView/TurnBannerFrame/TurnBannerLabel
-var _turn_banner_tween: Tween = null
+# 回合交替过场动画(scripts/ui/turn_transition.gd)。取代旧回合横幅和
+# 「第 N 回合,你的部队开始行动」旁白对话框。
+@onready var turn_transition: Control = $GameView/TurnTransition
+# 已播过的回合过场 key = "game:turn:pid",避免 turn_ended 与状态轮询重复触发
+var _turn_announced_keys: Dictionary = {}
 var _ai_pulse_tween: Tween = null
 var _auto_save_toast_tween: Tween = null
 var _unit_info_portrait_tex: TextureRect = null
@@ -167,8 +169,9 @@ var _unit_info_portrait_tex: TextureRect = null
 # T:4 RecruitPanel — 真 modal(替换 status 凑合)
 @onready var recruit_panel: Panel = $GameView/HUD/RecruitPanel
 @onready var recruit_status_label: Label = $GameView/HUD/RecruitPanel/RecruitStatusLabel
-@onready var recruit_list: VBoxContainer = $GameView/HUD/RecruitPanel/RecruitScroll/RecruitList
+@onready var recruit_list: Container = $GameView/HUD/RecruitPanel/RecruitScroll/RecruitList
 @onready var recruit_close_btn: Button = $GameView/HUD/RecruitPanel/CloseBtn
+var _recruit_modern: Control = null
 var _recruit_pending_tile: Vector2i = Vector2i(-1, -1)
 @onready var dialog_overlay: ColorRect = $GameView/HUD/DialogOverlay
 @onready var dialog_panel: Panel = $GameView/HUD/DialogPanel
@@ -560,11 +563,26 @@ func _ready() -> void:
 	if settings_yellow_btn != null and is_instance_valid(settings_yellow_btn):
 		settings_yellow_btn.pressed.connect(_on_yellow_color_pressed)
 	if settings_theme_dropdown != null and is_instance_valid(settings_theme_dropdown):
-		# 填充 3 主题(web CSS 主题)
-		settings_theme_dropdown.add_item("轻量军议", 0)
+		# 主题下拉框的项序必须和 _on_theme_dropdown_item_selected 的映射一一对应。
+		# 旧写法是在 .tscn 已有的「深绿像素」之后又追加 3 项,
+		# 于是下拉框变成 4 项、整体错位一位 ——
+		# 选「金属银」实际生效的是极简明亮,选「极简明亮」又落回默认深绿。
+		# 这里改成清空后按 0/1/2 重建,和 handler 的 match 分支对齐。
+		settings_theme_dropdown.clear()
+		settings_theme_dropdown.add_item("深绿像素", 0)
 		settings_theme_dropdown.add_item("金属银", 1)
 		settings_theme_dropdown.add_item("极简明亮", 2)
+		settings_theme_dropdown.select(0)
 		settings_theme_dropdown.item_selected.connect(_on_theme_dropdown_item_selected)
+		# M6.5+ 恢复上次的主题偏好。旧代码只写不读 ——
+		# 重启后主题偏好直接丢失,下拉框也停在第一项,和实际生效的主题对不上。
+		var saved_theme := str(UserSettings.get_value("settings.v1.theme", "deep_gba"))
+		if saved_theme in _THEMES and saved_theme != "deep_gba":
+			_apply_theme(saved_theme)
+			# apply_theme 可能重建设置面板控件,所以重新取一次下拉框再同步选中项。
+			var dd := get_node_or_null("GameView/HUD/SettingsPanel/SettingsList/ThemeRow/ThemeDropdown") as OptionButton
+			if dd != null and is_instance_valid(dd):
+				dd.select(_THEMES.find(saved_theme))
 	# P1:静音 toggle 按钮接通 — 用 toggled 信号单向同步到 AudioManager
 	if settings_mute_btn != null and is_instance_valid(settings_mute_btn):
 		settings_mute_btn.toggled.connect(_on_mute_toggled)
@@ -1500,17 +1518,14 @@ func _on_state_updated(_snapshot: Dictionary) -> void:
 	_repaint_board_from_state()
 	_refresh_hud_from_state()
 
-	# 8a: 回合开始(仅本地玩家),DialogManager 去重避免 state poll 反复触发
+	# 8a: 回合开始 → 播回合交替过场动画(不再弹旁白对话框)。
+	# 开局第一回合没有 turn_ended 事件,靠这里补播;_announce_turn 内部去重,
+	# 状态轮询反复进来也只播一次。剧情对话进行中先不播,等对话结束后的下一次刷新。
 	if GameState != null and not DialogManager.is_playing() and _player_id > 0:
 		var _sum_turn := int(GameState.game_summary.get("turn_number", 0))
 		var _sum_pid: Variant = GameState.current_player_id
-		if _sum_turn > 0 and _sum_pid != null and int(_sum_pid) == _player_id:
-			if DialogManager.record_turn_shown(_game_id, _sum_turn, int(_sum_pid)):
-				DialogManager.show_dialog({
-					"speaker": "",
-					"text": "— 第 %d 回合,你的部队开始行动。" % _sum_turn,
-					"type": "narration",
-				})
+		if _sum_turn > 0 and _sum_pid != null and int(_sum_pid) > 0:
+			_announce_turn(int(_sum_pid), _sum_turn)
 
 	var summary: Dictionary = GameState.game_summary if GameState != null else {}
 	var battle_config: Dictionary = (summary.get("battle_config", {}) as Dictionary)
@@ -2316,19 +2331,40 @@ func _on_help_pressed() -> void:
 
 
 func _on_turn_ended(next_player_id, turn_number: int) -> void:
-	# M4.17:turn banner slide-down + 玩家色 + emoji
-	var pid_str := str(next_player_id)
-	var cp: Dictionary = GameState.get_player(int(next_player_id)) if next_player_id != null else {}
-	var name: String = str(cp.get("user_name", "—"))
-	var color_name: String = str(cp.get("color", "red"))
-	var color_hex: String = _color_name_to_godot(color_name)
-	var emoji: String = _color_emoji(color_name)
-	var is_local: bool = (int(next_player_id) == _player_id) if next_player_id != null else false
-	var suffix: String = "  →  你的回合" if is_local else ""
-	_show_turn_banner("回合 %d  ·  %s [color=%s]%s[/color]%s" % [
-		turn_number, emoji, color_hex, name, suffix
-	], 3.0)
+	if next_player_id != null and int(next_player_id) > 0:
+		_announce_turn(int(next_player_id), turn_number)
 	_schedule_board_refresh()
+
+
+## 回合交替过场:按「我方 / 友军 / 敌方」播放动画。同一 (对局, 回合, 玩家) 只播一次。
+func _announce_turn(pid: int, turn_number: int) -> void:
+	if _game_over or pid <= 0 or turn_number <= 0:
+		return
+	var key := "%d:%d:%d" % [_game_id, turn_number, pid]
+	if _turn_announced_keys.has(key):
+		return
+	_turn_announced_keys[key] = true
+	var cp: Dictionary = GameState.get_player(pid) if GameState != null else {}
+	var name: String = str(cp.get("user_name", ""))
+	var color_name: String = str(cp.get("color", "red"))
+	var team_color := Color.html(_color_name_to_godot(color_name))
+	var kind := "enemy"
+	if pid == _player_id:
+		kind = "self"
+	elif _player_id > 0 and _player_team_key(pid) == _player_team_key(_player_id):
+		kind = "ally"
+	_play_turn_transition(kind, turn_number, name, team_color)
+
+
+func _play_turn_transition(kind: String, turn_number: int, player_name: String, team_color: Color) -> void:
+	if turn_transition == null or not is_instance_valid(turn_transition):
+		return
+	turn_transition.call("play", kind, turn_number, player_name, team_color)
+
+
+func _stop_turn_transition() -> void:
+	if turn_transition != null and is_instance_valid(turn_transition):
+		turn_transition.call("stop")
 
 
 func _winner_player_id_from_finished_snapshot() -> int:
@@ -2373,9 +2409,11 @@ func _on_match_ended(winner_player_id, win_reason: String) -> void:
 		ai_thinking_label.visible = false
 	# Hide any in-flight action bubble so the result panel sits on a clean canvas
 	_hide_action_bubble()
-	_show_turn_banner("🏆 [color=#f0c75e]玩家 #%s[/color] 获胜! 原因: %s" % [
-		str(winner_player_id), win_reason
-	], 8.0)
+	# 结算面板弹出前先收掉还在播的回合过场动画。
+	_stop_turn_transition()
+	# 结算面板本身已经显示「战斗结束 / 某某 获胜」,
+	# 这里不再叠一条获胜横幅 —— 两者说的是同一件事,
+	# 而横幅属于 GameView 层,会画在结算面板(HUD 层)底下,形成残影。
 	# S:4:弹 BattleResultPanel — 展示 winner + 战斗统计
 	var winner_id: int = int(winner_player_id) if winner_player_id != null else -1
 	var winner_p: Dictionary = GameState.get_player(winner_id) if winner_id > 0 else {}
@@ -2426,33 +2464,6 @@ func _on_match_ended(winner_player_id, win_reason: String) -> void:
 	if _active_mainline_id != "" and _mainline_battle_game_id == _game_id and winner_id == _player_id:
 		_update_status("主线战斗胜利,推进章节...")
 		NetworkClient.advance_mainline(_active_mainline_id, _user_name, _game_id, Callable(self, "_on_mainline_advance_response"))
-
-
-## M4.17:slide-down banner from above + auto-hide.
-func _show_turn_banner(bbcode: String, duration: float = 3.0) -> void:
-	if turn_banner == null or not is_instance_valid(turn_banner):
-		return
-	# Stop any in-flight tween.
-	if _turn_banner_tween != null and _turn_banner_tween.is_running():
-		_turn_banner_tween.kill()
-	turn_banner_label.text = bbcode
-	# Start 60px above its resting position + invisible.
-	var start_pos: Vector2 = turn_banner.position + Vector2(0, -60)
-	turn_banner.modulate.a = 0.0
-	turn_banner.position = start_pos
-	turn_banner.visible = true
-	# Tween to resting pos + opacity 1.
-	_turn_banner_tween = create_tween()
-	_turn_banner_tween.set_trans(Tween.TRANS_CUBIC)
-	_turn_banner_tween.set_ease(Tween.EASE_OUT)
-	_turn_banner_tween.set_parallel(true)
-	_turn_banner_tween.tween_property(turn_banner, "position", start_pos + Vector2(0, 60), 0.45)
-	_turn_banner_tween.tween_property(turn_banner, "modulate:a", 1.0, 0.45)
-	# Wait, then fade out and hide.
-	_turn_banner_tween.set_parallel(false)
-	_turn_banner_tween.tween_interval(duration)
-	_turn_banner_tween.tween_property(turn_banner, "modulate:a", 0.0, 0.6)
-	_turn_banner_tween.tween_callback(func(): turn_banner.visible = false)
 
 
 func _on_ai_thinking(thinking: bool) -> void:
@@ -2616,35 +2627,28 @@ func _update_hud_layout_for_viewport() -> void:
 	# P0-3 修复:大视口(>=1600)下让 TopStatusArt 拉到全宽 + 抬高顶栏基线,
 	# 避免 1920×1080 下顶部金属装饰带被裁窄、看不出"横梁"。
 	if top_status_art != null:
-		var rail_w: float = 1080.0 if wide else 1040.0
+		var rail_w: float = 1120.0 if wide else 1040.0
 		top_status_art.offset_left = -rail_w * 0.5
 		top_status_art.offset_right = rail_w * 0.5
-		# P2:小屏(<=1366)顶栏横条贴边呼吸感不足,offset_top 提 6px → 40px,
-		# 大屏(>=1600)用更激进的 26px 把横条紧贴顶端、给下方 4 段中文更多垂直空间。
-		top_status_art.offset_top = (26.0 if wide else (40.0 if small else 32.0))
-		top_status_art.offset_bottom = 116.0 if wide else 109.0
+		top_status_art.offset_top = 18.0 if wide else (26.0 if small else 22.0)
+		top_status_art.offset_bottom = 86.0 if wide else 84.0
 	if top_left != null:
-		top_left.offset_left = -500.0
+		top_left.offset_left = -520.0
 		top_left.offset_right = -250.0
-		top_left.offset_top = 38.0 if wide else 45.0
+		top_left.offset_top = 26.0 if wide else 32.0
 	if top_right != null:
 		top_right.offset_left = 250.0
-		top_right.offset_right = 500.0
-		top_right.offset_top = 38.0 if wide else 45.0
-	turn_badge.custom_minimum_size = Vector2(80.0, 46.0 if small else 42.0)
-	phase_badge.custom_minimum_size = Vector2(130.0, 46.0 if small else 42.0)
-	current_player_badge.custom_minimum_size = Vector2(100.0, 46.0 if small else 42.0)
+		top_right.offset_right = 520.0
+		top_right.offset_top = 26.0 if wide else 32.0
+	turn_badge.custom_minimum_size = Vector2(88.0, 44.0 if small else 42.0)
+	phase_badge.custom_minimum_size = Vector2(130.0, 44.0 if small else 42.0)
+	current_player_badge.custom_minimum_size = Vector2(110.0, 44.0 if small else 42.0)
 	current_player_label.clip_text = true
 	current_player_label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
 	current_player_badge.tooltip_text = current_player_label.text
 	phase_badge.visible = not small
-	end_turn_button.custom_minimum_size = Vector2(140.0, 54.0 if small else 46.0)
-	# P1-4:宽屏(>=1600)下"结束回合"按钮紧贴金属框,显式多留 32px 内边距,
-	# 让按钮不再压住 top_status_art(rail_w=1080)右沿,在 1920 下视觉呼吸感更舒适。
-	if wide:
-		end_turn_button.offset_right = -32.0
-	else:
-		end_turn_button.offset_right = 0.0
+	end_turn_button.custom_minimum_size = Vector2(144.0, 46.0 if small else 44.0)
+	end_turn_button.offset_right = -16.0 if wide else 0.0
 	# Button styleboxes already provide the battle skin. The legacy child plate
 	# narrowed the text-safe area to only 22 logical pixels and hid the label.
 	var end_legacy_plate := end_turn_button.get_node_or_null("OrnatePlaque") as CanvasItem
@@ -2653,18 +2657,24 @@ func _update_hud_layout_for_viewport() -> void:
 	var report_legacy_plate := war_report_button.get_node_or_null("OrnatePlaque") as CanvasItem
 	if report_legacy_plate != null:
 		report_legacy_plate.visible = false
-	gold_panel.custom_minimum_size = Vector2(160.0 if small else 145.0, 54.0 if small else 46.0)
-	war_report_button.custom_minimum_size = Vector2(160.0 if small else 150.0, 54.0 if small else 46.0)
+	# 收拢顶部信息栏:将原掉落在左右两侧的金币栏与战报按钮抬平到顶栏同一基线,
+	# 形成「左上军费 · 顶部中轴(回合/阶段/CO/当前玩家/结束回合) · 右上战报」的一字顶栏。
+	gold_panel.custom_minimum_size = Vector2(148.0 if small else 140.0, 44.0)
+	war_report_button.custom_minimum_size = Vector2(132.0 if small else 124.0, 44.0)
 	if bottom_left != null:
 		bottom_left.anchor_top = 0.0
 		bottom_left.anchor_bottom = 0.0
-		bottom_left.offset_top = 116.0
-		bottom_left.offset_bottom = 174.0
+		bottom_left.offset_top = 26.0 if wide else 32.0
+		bottom_left.offset_bottom = 72.0 if wide else 78.0
 	if bottom_right != null:
 		bottom_right.anchor_top = 0.0
 		bottom_right.anchor_bottom = 0.0
-		bottom_right.offset_top = 116.0
-		bottom_right.offset_bottom = 174.0
+		bottom_right.offset_top = 26.0 if wide else 32.0
+		bottom_right.offset_bottom = 72.0 if wide else 78.0
+	var co_roster := hud_layer.get_node_or_null("CORoster") as Control
+	if co_roster != null:
+		co_roster.offset_top = 26.0 if wide else 32.0
+		co_roster.offset_bottom = 72.0 if wide else 78.0
 	# Compact inspector uses the frame's actual safe area rather than the
 	# desktop 44 px inset, recovering enough width for two-column stats.
 	if small and info_panel != null:
@@ -2884,21 +2894,12 @@ func _show_recruit_at(info: Dictionary) -> void:
 	var ty: int = int(info.get("y", -1))
 	var gold_i: int = int(info.get("gold", 0))
 	_recruit_pending_tile = Vector2i(tx, ty)
-	recruit_status_label.text = "佣兵站 (%d, %d) · 当前金币 💰 %d" % [tx, ty, gold_i]
-	# 清空旧内容,生成 5 个按钮
-	for child in recruit_list.get_children():
-		child.queue_free()
-	for opt in _RECRUIT_OPTIONS:
-		var btn := Button.new()
-		var unit_type: String = str(opt.get("type", "?"))
-		var name: String = _unit_type_cn(unit_type)
-		var cost: int = int(opt.get("cost", 0))
-		btn.text = "%s  💰 %d" % [name, cost]
-		btn.disabled = gold_i < cost
-		btn.pressed.connect(_on_recruit_button_pressed.bind(unit_type))
-		recruit_list.add_child(btn)
+	recruit_status_label.text = "佣兵站 (%d, %d)  ·  当前金币 %d" % [tx, ty, gold_i]
+	if _recruit_modern == null or not is_instance_valid(_recruit_modern):
+		_recruit_modern = preload("res://scripts/ui/recruit_panel_modern.gd").new()
+		_recruit_modern.call("attach_to", self, recruit_panel)
+	_recruit_modern.call("open", Vector2i(tx, ty), gold_i, _RECRUIT_OPTIONS)
 	recruit_panel.visible = true
-	# 2026-08-09:grab focus 到第一个可点按钮(动态列表,用 first focusable)
 	UIPanelFocus.grab_first_focusable(recruit_panel)
 
 
@@ -3442,8 +3443,8 @@ func _reset_game_state_for_main_menu() -> void:
 	# 3) 停 CO / 战斗反馈 tween
 	if _ai_pulse_tween != null and _ai_pulse_tween.is_running():
 		_ai_pulse_tween.kill()
-	if _turn_banner_tween != null and _turn_banner_tween.is_running():
-		_turn_banner_tween.kill()
+	_stop_turn_transition()
+	_turn_announced_keys.clear()
 	# 4) 清 GameState(autoload,保留 autoload 实例但清数据)
 	if GameState != null:
 		GameState._on_state_snapshot({
@@ -3544,6 +3545,18 @@ func hide_tutorial() -> void:
 		tutorial_bubble.visible = false
 
 
+# 结算面板的「胜利原因」文案。
+# 注意:str(null) 在 GDScript 里会得到字符串 "<null>",
+# 直接拼进 BBCode 就会在界面上露出 "<null>" 字样。这里统一兜底。
+func _battle_result_reason_text(reason: Variant) -> String:
+	if reason == null:
+		return "对局结束"
+	var text := str(reason).strip_edges()
+	if text == "" or text == "<null>":
+		return "对局结束"
+	return text
+
+
 func show_battle_result(winner_name: String, winner_color: String, stats: Dictionary) -> void:
 	if battle_result_panel == null or not is_instance_valid(battle_result_panel):
 		return
@@ -3575,7 +3588,7 @@ func show_battle_result(winner_name: String, winner_color: String, stats: Dictio
 		+ "[cell][center][color=#f4e8c1]回合[/color]\n[color=#f0c75e]%d[/color][/center][/cell]" % int(stats.get("turns", 0)) \
 		+ "[cell][center][color=#f4e8c1]技能[/color]\n[color=#f0c75e]%d[/color][/center][/cell]" % int(stats.get("skills", 0)) \
 		+ "[cell][center][color=#f4e8c1]统御峰值[/color]\n[color=#c9a14a]%d/100[/color][/center][/cell][/table]\n\n" % int(stats.get("co_peak", 0)) \
-		+ "[color=#a89878]胜利原因  ·  %s[/color]" % str(stats.get("reason", "—")) \
+		+ "[color=#a89878]胜利原因  ·  %s[/color]" % _battle_result_reason_text(stats.get("reason")) \
 		+ detail_text + "[/center]"
 	battle_result_stats.bbcode_enabled = true
 	battle_result_stats.text = stats_text
@@ -4187,7 +4200,7 @@ func _show_confirm(title: String, body: String, on_yes: Callable, on_no: Callabl
 	if confirm_dialog != null and is_instance_valid(confirm_dialog):
 		# 确认框必须不透明:半透明底板会让下层页面的文字透上来和确认文案叠在一起,
 		# 玩家分不清哪句是"真的要清空进度"的警告。
-		confirm_dialog.add_theme_stylebox_override("panel", VisualTokens.surface(Color("#111b29fa"), VisualTokens.GOLD, 24))
+		confirm_dialog.add_theme_stylebox_override("panel", VisualTokens.surface(Color(VisualTokens.INK.darkened(0.25), 0.98), VisualTokens.GOLD, 24))
 		confirm_dialog.visible = true
 		# 2026-08-09:grab focus 到默认按钮 = No(更安全,误按不会真退出)
 		UIPanelFocus.grab_on_show(confirm_dialog, confirm_no_btn)

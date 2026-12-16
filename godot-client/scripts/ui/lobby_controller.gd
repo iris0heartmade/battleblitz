@@ -475,45 +475,65 @@ func _hide_lobby_host_extras(hide: bool) -> void:
 			n.visible = not hide
 
 
-# 房主控制台专用: 动态调整 in_room 视图下各元素的 anchor
-# 让 TopBar / InfoBar / LobbyList / DualCol / AI 配置 / BottomBar
-# 全部 fit 进 LobbyFrame(避免 UI 溢出 viewport 720)
-#
-# viewport 720,LobbyFrame anchor_top=0.05 / anchor_bottom=0.95 → y=36-684,高 648
-# 布局(LobbyFrame 内部坐标,0-648):
-#   TopBar:       0-44     (标题,44px 紧凑)
-#   InfoBar:      48-72    (Game # + 玩家数,24px)
-#   LobbyList:    80-176   (玩家列表,96px)
-#   DualCol:      184-504  (RightCol 装 6 项 + 启动按钮,320px)
-#   AiConfigRow:  512-544  (AI 类型+性格+难度,32px)
-#   AiActionRow:  552-584  (添加 AI + 选 AI + 移除,32px)
-#   BottomBar:    592-632  (返回主菜单,40px) → 总 632,LobbyFrame 648 内,留 16px 边距
+# 房主控制台专用: 按 LobbyFrame 实际高度自适应布局(2026-12-16 重写)。
+# 旧版按 720 视口写死像素(DualCol 184-504),座位区最小高 600 直接溢出,
+# 下方的 AiConfigRow / AiActionRow / BottomBar 叠在座位卡上。
+# 现在:座位卡自带「AI替补 + AI风格」,旧的 AI 配置行与玩家列表在房内隐藏;
+# DualCol 占满标题栏下方到底栏上方,返回按钮回到右下角。
 func _layout_lobby_in_room() -> void:
 	if not is_inside_tree():
 		return
-	var lobby_list: Control = get_node_or_null("LobbyFrame/LobbyList") as Control
-	if lobby_list != null:
-		lobby_list.offset_top = 80.0
-		lobby_list.offset_bottom = 176.0
+	for node_name in ["LobbyList", "AiConfigRow", "AiActionRow", "AiCommanderOption"]:
+		var n := get_node_or_null("LobbyFrame/" + node_name) as CanvasItem
+		if n != null:
+			n.visible = false
 	var dual_col: Control = get_node_or_null("LobbyFrame/LobbyDualCol") as Control
 	if dual_col != null:
-		dual_col.offset_top = 184.0
-		dual_col.offset_bottom = 504.0
-	var ai_cfg: Control = get_node_or_null("LobbyFrame/AiConfigRow") as Control
-	if ai_cfg != null:
-		ai_cfg.offset_top = 512.0
-		ai_cfg.offset_bottom = 544.0
-	var ai_act: Control = get_node_or_null("LobbyFrame/AiActionRow") as Control
-	if ai_act != null:
-		ai_act.offset_top = 552.0
-		ai_act.offset_bottom = 584.0
-	# BottomBar 改成绝对位置(原 anchor 1.0/1.0 → 顶部往上挪,避免溢出 LobbyFrame 648)
+		dual_col.anchor_top = 0.0
+		dual_col.anchor_bottom = 1.0
+		dual_col.offset_top = 160.0
+		dual_col.offset_bottom = -96.0
+	if lobby_seat_panel != null and is_instance_valid(lobby_seat_panel):
+		# 座位区吃掉剩余高度;最小高度按座位卡行数算,保证卡片不被裁。
+		lobby_seat_panel.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		lobby_seat_panel.custom_minimum_size.y = _lobby_seat_panel_min_height()
+	var right_header := get_node_or_null("LobbyFrame/LobbyDualCol/RightCol/RightHeader") as Label
+	if right_header != null:
+		right_header.text = "房间设置"
+	if create_room_btn != null and is_instance_valid(create_room_btn):
+		create_room_btn.visible = false
+	# 底栏回到右下角(与建房/加入视图一致)
 	var bb: Control = get_node_or_null("LobbyFrame/BottomBar") as Control
 	if bb != null:
-		bb.anchor_top = 0.0
-		bb.anchor_bottom = 0.0
-		bb.offset_top = 592.0
-		bb.offset_bottom = 632.0
+		bb.anchor_left = 1.0
+		bb.anchor_right = 1.0
+		bb.anchor_top = 1.0
+		bb.anchor_bottom = 1.0
+		bb.offset_left = -340.0
+		bb.offset_top = -80.0
+		bb.offset_right = -36.0
+		bb.offset_bottom = -24.0
+	# 「切换观战」按钮由轮询按身份显隐,房内统一放到左下角,与右下角返回按钮同一行
+	if lobby_to_spec_btn != null and is_instance_valid(lobby_to_spec_btn):
+		lobby_to_spec_btn.anchor_left = 0.0
+		lobby_to_spec_btn.anchor_right = 0.0
+		lobby_to_spec_btn.anchor_top = 1.0
+		lobby_to_spec_btn.anchor_bottom = 1.0
+		lobby_to_spec_btn.offset_left = 36.0
+		lobby_to_spec_btn.offset_right = 276.0
+		lobby_to_spec_btn.offset_top = -80.0
+		lobby_to_spec_btn.offset_bottom = -24.0
+
+
+func _lobby_seat_panel_min_height() -> float:
+	var cols := 2
+	var count := 2
+	if lobby_seat_grid != null and is_instance_valid(lobby_seat_grid):
+		cols = maxi(lobby_seat_grid.columns, 1)
+		count = maxi(lobby_seat_grid.get_child_count(), 1)
+	var rows := int(ceil(float(count) / float(cols)))
+	# SeatTitle 占 54px,每行卡片 236 + 间距 8,底部留 16
+	return 54.0 + rows * 244.0 + 16.0
 
 
 # 还原 LobbyFrame 各元素到 tscn 默认 anchor(切回非 in_room 模式时调用)
@@ -527,8 +547,18 @@ func _restore_lobby_default_layout() -> void:
 		lobby_list.offset_bottom = 580.0
 	var dual_col: Control = get_node_or_null("LobbyFrame/LobbyDualCol") as Control
 	if dual_col != null:
+		dual_col.anchor_top = 0.0
+		dual_col.anchor_bottom = 1.0
 		dual_col.offset_top = 112.0
 		dual_col.offset_bottom = -16.0
+	if lobby_seat_panel != null and is_instance_valid(lobby_seat_panel):
+		lobby_seat_panel.size_flags_vertical = Control.SIZE_FILL
+		lobby_seat_panel.custom_minimum_size.y = 600.0
+	var right_header := get_node_or_null("LobbyFrame/LobbyDualCol/RightCol/RightHeader") as Label
+	if right_header != null:
+		right_header.text = "创建房间"
+	if create_room_btn != null and is_instance_valid(create_room_btn):
+		create_room_btn.visible = true
 	var ai_cfg: Control = get_node_or_null("LobbyFrame/AiConfigRow") as Control
 	if ai_cfg != null:
 		ai_cfg.offset_top = 654.0
@@ -1236,12 +1266,14 @@ func _render_lobby_seat_columns(summary: Dictionary = {}) -> void:
 	for i in range(players):
 		var color_id: String = MapPreviewSummary.SEAT_COLORS[i]
 		lobby_seat_grid.add_child(_build_lobby_seat_card(i, color_id))
+	if _lobby_mode == "in_room" and lobby_seat_panel != null and is_instance_valid(lobby_seat_panel):
+		lobby_seat_panel.custom_minimum_size.y = _lobby_seat_panel_min_height()
 
 
 func _build_lobby_seat_card(index: int, color_id: String) -> Panel:
 	var card := Panel.new()
 	card.name = "Seat%d" % (index + 1)
-	card.custom_minimum_size = Vector2(0, 190)
+	card.custom_minimum_size = Vector2(0, 236)
 	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	MenuTheme.apply_panel_theme(card, MenuTheme.C_BG_PANEL)
 	var box := VBoxContainer.new()
@@ -1294,7 +1326,7 @@ func _build_lobby_seat_card(index: int, color_id: String) -> Panel:
 	var side_option := OptionButton.new()
 	side_option.name = "TeamSideOption"
 	side_option.custom_minimum_size = Vector2(78, 26)
-	for side_name in ["Team A", "Team B", "Team C", "Team D"]:
+	for side_name in ["A 队", "B 队", "C 队", "D 队"]:
 		side_option.add_item(side_name)
 	side_option.select(_lobby_team_index_for_seat(index))
 	side_option.item_selected.connect(_on_lobby_seat_team_selected.bind(index))
@@ -1755,6 +1787,11 @@ func _on_room_selected(index: int) -> void:
 	else:
 		var g: Dictionary = _lobby_rooms[index]
 		_selected_room_id = int(g.get("id", 0))
+	# 同步下拉框:不改这里的话,列表高亮移到第 2 行,
+	# 而下拉框仍显示第 1 行的房间名 —— 两处显示对不上。
+	if room_select_option != null and is_instance_valid(room_select_option):
+		if index >= 0 and index < room_select_option.item_count:
+			room_select_option.select(index)
 	_render_room_list()
 
 

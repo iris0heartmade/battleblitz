@@ -58,6 +58,7 @@ var co_states: Array = []                       # Array[PlayerCOStateOut]
 var logs: Array = []                            # Array[ActionLogOut]
 var phase: String = "player"                    # "player" | "ai" | "spectator" | "animating"
 var local_player_id: int = 0                    # set by main scene on join — used for "is your turn" checks
+var _hello_logged_version: String = ""          # 已写入战报的服务器版本(重连去重)
 var is_local_turn: bool = false:
 	set(value):
 		if is_local_turn == value:
@@ -155,10 +156,15 @@ func apply_local_move_preview(unit_id: int, to_cell: Vector2i, spent_mp: int = -
 
 func _on_server_hello(_seq: int, payload: Dictionary) -> void:
 	# server.hello is informational. We log via log_received so the
-	# HUD can show "connected to server v0.1.0".
+	# HUD can show "已连接服务器"。断线重连会再次收到 hello,同一版本只记一次,
+	# 避免战报里出现重复的连接行。
+	var version := String(payload.get("server_version", "?"))
+	if version == _hello_logged_version:
+		return
+	_hello_logged_version = version
 	log_received.emit({
 		"event_type": "system",
-		"description": "Connected to server %s" % String(payload.get("server_version", "?")),
+		"description": "已连接服务器(版本 %s)" % version,
 		"importance": "normal",
 	})
 

@@ -3,6 +3,8 @@ extends PanelContainer
 
 signal slot_requested(slot_index: int, occupied: bool)
 signal back_requested
+## 空白档案选择「起始章节」。主线章节已取消锁定(FE8 对齐),空档可从任意正式章开始。
+signal chapter_selected(mainline_id: String)
 
 const MainlineTheme = preload("res://scripts/ui/mainline_theme.gd")
 
@@ -21,6 +23,11 @@ var _cards: Array[PanelContainer] = []
 var _primary_action_busy := false
 var _chapter_progress: ProgressBar
 var _party_strip: HBoxContainer
+var _chapter_row: HBoxContainer
+var _chapter_option: OptionButton
+# [{id, title, number, battles, synopsis, cleared}]
+var _chapters: Array[Dictionary] = []
+var _selected_chapter_id := ""
 
 
 func _ready() -> void:
@@ -47,12 +54,66 @@ func set_slots(records: Array[Dictionary]) -> void:
 		select_slot(0)
 
 
+func set_chapters(chapters: Array[Dictionary], selected_id: String) -> void:
+	_chapters = chapters.duplicate(true)
+	_selected_chapter_id = selected_id
+	if _chapter_option == null:
+		return
+	_chapter_option.clear()
+	var selected_index := 0
+	for i in range(_chapters.size()):
+		var ch: Dictionary = _chapters[i]
+		var text := "第 %d 章 · %s · %d 场战斗" % [int(ch.get("number", i + 1)), str(ch.get("title", "")), int(ch.get("battles", 0))]
+		if bool(ch.get("cleared", false)):
+			text += "  ✓ 已通关"
+		_chapter_option.add_item(text)
+		if str(ch.get("id", "")) == selected_id:
+			selected_index = i
+	if _chapter_option.item_count > 0:
+		_chapter_option.select(selected_index)
+	if _selected_slot >= 0:
+		select_slot(_selected_slot)
+
+
+func _selected_chapter() -> Dictionary:
+	for ch in _chapters:
+		if str(ch.get("id", "")) == _selected_chapter_id:
+			return ch
+	return _chapters[0] if not _chapters.is_empty() else {}
+
+
+func _on_chapter_option_selected(index: int) -> void:
+	if index < 0 or index >= _chapters.size():
+		return
+	_selected_chapter_id = str(_chapters[index].get("id", ""))
+	chapter_selected.emit(_selected_chapter_id)
+	if _selected_slot >= 0:
+		select_slot(_selected_slot)
+
+
 func select_slot(slot_index: int) -> void:
 	if slot_index < 0 or slot_index >= maxi(3, _records.size()):
 		return
 	_selected_slot = slot_index
 	var record: Dictionary = _records[slot_index] if slot_index < _records.size() else {}
 	var occupied := not record.is_empty()
+	if not occupied:
+		# 空白档案:用所选起始章节填充预览与简报,不再显示「第 ? 章 / Lv.? / 待定」。
+		var ch := _selected_chapter()
+		var ch_no := int(ch.get("number", 1))
+		var ch_title := str(ch.get("title", "钢铁起义"))
+		var synopsis := str(ch.get("synopsis", "")).strip_edges()
+		record = {
+			"summary": "从「第 %d 章 · %s」开始新的主线旅程。" % [ch_no, ch_title],
+			"chapter": "第 %d 章" % ch_no,
+			"progress": "进度：尚未开始",
+			"next_mission": "下一战：第 1 战 / 共 %d 战" % int(ch.get("battles", 1)),
+			"enemy_preview": "敌情：%s" % (synopsis if synopsis != "" else "进入整备后可查看敌军编成"),
+			"recommend": "建议：新档案",
+			"save_time": "保存：尚未保存",
+		}
+	if _chapter_row != null:
+		_chapter_row.visible = not occupied and not _chapters.is_empty()
 	_preview_title.text = str(record.get("title", "新游戏")) if occupied else "空白档案"
 	var summary: String = str(record.get("summary", "从第一章开始新的主线旅程。"))
 	var chapter: String = str(record.get("chapter", "第 ? 章"))
@@ -78,7 +139,7 @@ func select_slot(slot_index: int) -> void:
 		if digits != "":
 			chapter_idx = maxi(1, int(digits))
 	if _chapter_badge != null and is_instance_valid(_chapter_badge):
-		_chapter_badge.text = ("第 %02d 章" % chapter_idx if total_chapters <= 0 else "%02d / %02d" % [chapter_idx, total_chapters]) if occupied else "新的旅程"
+		_chapter_badge.text = ("第 %02d 章" % chapter_idx if total_chapters <= 0 else "%02d / %02d" % [chapter_idx, total_chapters]) if occupied else "新的旅程 · 第 %02d 章" % chapter_idx
 	# 中央只讲战役进度与队伍；下一战目标放进独立简报，避免同一份元数据重复三次。
 	_preview_body.text = "%s\n\n%s   ·   %s" % [
 		summary, _without_prefix(chapter), _without_prefix(progress),
@@ -351,6 +412,25 @@ func _build_archive_desk() -> void:
 	_party_strip.add_theme_constant_override("separation", 12)
 	layout.add_child(_party_strip)
 	layout.move_child(_party_strip, 5)
+	_chapter_row = HBoxContainer.new()
+	_chapter_row.name = "ChapterRow"
+	_chapter_row.add_theme_constant_override("separation", 12)
+	var chapter_label := Label.new()
+	chapter_label.text = "起始章节"
+	chapter_label.add_theme_font_size_override("font_size", 20)
+	chapter_label.add_theme_color_override("font_color", MainlineTheme.C_GOLD_BRIGHT)
+	chapter_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_chapter_row.add_child(chapter_label)
+	_chapter_option = OptionButton.new()
+	_chapter_option.name = "ChapterOption"
+	_chapter_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_chapter_option.custom_minimum_size.y = 48
+	_chapter_option.add_theme_font_size_override("font_size", 19)
+	MainlineTheme.apply_option(_chapter_option)
+	_chapter_option.item_selected.connect(_on_chapter_option_selected)
+	_chapter_row.add_child(_chapter_option)
+	_chapter_row.visible = false
+	layout.add_child(_chapter_row)
 
 func _update_archive_visuals(record: Dictionary) -> void:
 	if _chapter_progress == null:
@@ -365,6 +445,9 @@ func _update_archive_visuals(record: Dictionary) -> void:
 		child.queue_free()
 	var heroes := _without_prefix(str(record.get("heroes_line", "")))
 	for hero_name in heroes.split("/"):
+		# 空名不生成名牌:空白档案旧版会在左下角留下一块孤立的白色毛玻璃方块。
+		if hero_name.strip_edges() == "":
+			continue
 		var label := Label.new()
 		label.text = hero_name.strip_edges()
 		label.add_theme_font_size_override("font_size", 22)
@@ -408,4 +491,6 @@ func _premium_archive_layout() -> void:
 	_preview_body.add_theme_constant_override("shadow_offset_y", 2)
 	_place(%BriefingPanel, Rect2(0.52, 0.28, 0.48, 0.68))
 	_place(_party_strip, Rect2(0.01, 0.81, 0.46, 0.15))
+	if _chapter_row != null:
+		_place(_chapter_row, Rect2(0.01, 0.62, 0.46, 0.08))
 	_intel_status.add_theme_stylebox_override("normal", preload("res://scripts/ui/premium_ui.gd").glass(false, 0.72))

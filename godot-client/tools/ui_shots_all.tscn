@@ -1,0 +1,11 @@
+[gd_scene load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://tools/ui_shots_all.gd" id="1_script"]
+
+; 注意:这里只挂脚本节点,不要在此实例化 main.tscn。
+; 脚本 ui_shots_all.gd 的 _ready() 会自己 instantiate 并 add_child(main.tscn),
+; 场景文件里再放一份会导致两个 Main 同时存在、同时渲染 ——
+; 非战斗视图(如存档页/主线页)会被另一份实例的战斗 HUD 覆盖,
+; 实测会出现"日志显示 hud=hidden 但画面上仍有回合条/战报按钮"的诡异现象。
+[node name="UIShotsAll" type="Node"]
+script = ExtResource("1_script")

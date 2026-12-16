@@ -275,7 +275,9 @@ def test_godot_mainline_entry_is_slot_first_not_chapter_list():
 def test_godot_mainline_slots_continue_and_new_game_use_save_cursor():
     src = _read(ROOT / "godot-client" / "scripts" / "mainline" / "mainline_controller.gd")
     assert 'NetworkClient.load_save(_main._user_name, "manual", slot_index' in src
-    assert 'NetworkClient.start_mainline(_DEFAULT_MAINLINE_ID, _main._user_name, false, [], Callable(self, "_on_slot_new_start_response").bind(slot_index), true)' in src
+    # 空白档案可选起始章节(第 2~6 章入口);未选时回落 _DEFAULT_MAINLINE_ID。
+    assert 'var new_id := _new_game_mainline_id if _new_game_mainline_id != "" else _DEFAULT_MAINLINE_ID' in src
+    assert 'NetworkClient.start_mainline(new_id, _main._user_name, false, [], Callable(self, "_on_slot_new_start_response").bind(slot_index), true)' in src
     assert "NetworkClient.save_manual(" in src
     assert '_main._selected_mainline_id = str(body.get("mainline_id"' in src
     assert 'NetworkClient.get_mainline_detail(_main._selected_mainline_id' in src
@@ -491,7 +493,9 @@ def test_godot_lobby_four_player_seat_cards_have_room_for_commander_text():
     end = source.index("func _lobby_team_index_for_seat(", start)
     body = source[start:end]
 
-    assert "card.custom_minimum_size = Vector2(0, 190)" in body
+    # 2026-12-16:卡片内容(两行状态 + 控制行 + AI 风格 + 指挥官 + 能力)实测约 230px,
+    # 190 会让能力说明溢出卡片边框,提高到 236。
+    assert "card.custom_minimum_size = Vector2(0, 236)" in body
     assert "ability.custom_minimum_size = Vector2(0, 34)" in body
     assert "ability.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART" in body
     assert "ability.clip_text = true" in body

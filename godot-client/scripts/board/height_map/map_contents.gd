@@ -91,9 +91,6 @@ func _material(color: Color) -> StandardMaterial3D:
 		material_cache[key] = material
 	return material_cache[key]
 
-func _color(key: String) -> Color:
-	return Color(String(model.rules.palette[key]))
-
 
 # 单位脚下的柔和暗盘：立绘是朝向镜头的贴纸，没有投影会显得浮在舞台上。
 # 贴图与材质只建一次，所有单位共用。
@@ -140,11 +137,6 @@ func _mesh(parent: Node3D, mesh: Mesh, position: Vector3, color: Color) -> MeshI
 	parent.add_child(instance)
 	return instance
 
-func _box(parent: Node3D, dimensions: Vector3, position: Vector3, color: Color) -> MeshInstance3D:
-	var mesh := BoxMesh.new()
-	mesh.size = dimensions
-	return _mesh(parent,mesh,position,color)
-
 func _cylinder(parent: Node3D, radius: float, height: float, position: Vector3, color: Color, top_radius: float = -1) -> MeshInstance3D:
 	var mesh := CylinderMesh.new()
 	mesh.bottom_radius = radius
@@ -152,20 +144,6 @@ func _cylinder(parent: Node3D, radius: float, height: float, position: Vector3, 
 	mesh.height = height
 	mesh.radial_segments = 8
 	return _mesh(parent,mesh,position,color)
-
-func _roof(parent: Node3D, width: float, height: float, depth: float, position: Vector3, color: Color) -> void:
-	var roof := PrismMesh.new()
-	roof.size = Vector3(width,height,depth)
-	_mesh(parent,roof,position,color)
-
-func _flag(parent: Node3D, position: Vector3, color: Color) -> void:
-	var flag := Node3D.new()
-	flag.name = "OwnerFlag"
-	flag.position = position
-	flag.set_meta("color",color)
-	parent.add_child(flag)
-	_cylinder(flag,0.018,0.65,Vector3.UP*0.325,_color("wood"))
-	_box(flag,Vector3(0.25,0.17,0.025),Vector3(0.12,0.53,0),color)
 
 func _build_feature(p: Vector2i, kind: String) -> void:
 	var anchor := Node3D.new()
@@ -177,28 +155,8 @@ func _build_feature(p: Vector2i, kind: String) -> void:
 	feature_counts[kind] = int(feature_counts.get(kind,0)) + 1
 	var faction: String = model.cell(p).get("faction", "neutral")
 	var color := Color(String(model.rules.factions[faction].color))
-	match kind:
-		"castle": _castle(anchor,color)
-		"village": _village(anchor)
-		"barracks": _barracks(anchor,color)
-		"wall": _box(anchor,Vector3(0.92,0.85,0.32),Vector3(0,0.425,0),_color("wall"))
-		"gate":
-			for x in [-0.34,0.34]:
-				_box(anchor,Vector3(0.22,0.9,0.4),Vector3(x,0.45,0),_color("wall"))
-			_box(anchor,Vector3(0.88,0.18,0.4),Vector3(0,0.85,0),_color("wall"))
-		"bridge":
-			for z in range(7):
-				_box(anchor,Vector3(0.78,0.06,0.12),Vector3(0,0.08,-0.42+z*0.14),_color("wood"))
-		"road":
-			for z in range(3):
-				_box(anchor,Vector3(0.65,0.025,0.24),Vector3(0,0.02,-0.28+z*0.28),_color("stone"))
-		"stairs":
-			for z in range(4):
-				_box(anchor,Vector3(0.8,0.08*(z+1),0.2),Vector3(0,0.04*(z+1),-0.3+z*0.2),_color("stone"))
-		"vault": _box(anchor,Vector3(0.48,0.36,0.34),Vector3(0,0.18,0),_color("wood"))
-		"forest": _forest(anchor,p)
-	if kind == "village":
-		_flag(anchor,Vector3(0.3,0.15,0.2),color)
+	# 建筑、树木、道路的具体造型统一由模型库生成（含占领旗帜）。
+	detail_models.feature(anchor, kind, color, posmod((p.x * 73856093) ^ (p.y * 19349663), 2147483647))
 	# 建筑/树木作为格子点击目标；碰撞不参与正式战斗。
 	var height: float = float(model.rules.get("feature_heights",{}).get(kind,1.1 if kind=="castle" else 0.8))
 	var body := StaticBody3D.new()
@@ -212,51 +170,6 @@ func _build_feature(p: Vector2i, kind: String) -> void:
 	body.add_child(shape)
 	anchor.add_child(body)
 
-func _castle(parent: Node3D, color: Color) -> void:
-	_box(parent,Vector3(0.86,0.08,0.86),Vector3(0,0.04,0),_color("stone"))
-	_box(parent,Vector3(0.49,0.45,0.46),Vector3(0,0.3,-0.09),_color("wall"))
-	_roof(parent,0.58,0.27,0.57,Vector3(0,0.64,-0.09),_color("roof"))
-	for x in [-0.32,0.32]:
-		for z in [-0.30,0.30]:
-			_cylinder(parent,0.13,0.56,Vector3(x,0.36,z),_color("stone"))
-			_cylinder(parent,0.17,0.23,Vector3(x,0.75,z),_color("roof"),0)
-	_box(parent,Vector3(0.16,0.24,0.025),Vector3(0,0.2,0.15),_color("door"))
-	_flag(parent,Vector3(0,0.76,-0.12),color)
-	detail_models.castle(parent)
-
-func _house(parent: Node3D, position: Vector3, scale_factor: float) -> void:
-	var house := Node3D.new()
-	house.position = position
-	house.scale = Vector3.ONE * scale_factor
-	parent.add_child(house)
-	_box(house,Vector3(0.46,0.34,0.43),Vector3(0,0.17,0),_color("wall"))
-	_roof(house,0.57,0.25,0.55,Vector3(0,0.45,0),_color("roof"))
-	_box(house,Vector3(0.1,0.18,0.02),Vector3(0,0.09,0.225),_color("door"))
-	_box(house,Vector3(0.08,0.08,0.02),Vector3(0.14,0.23,0.225),_color("window"))
-	_box(house,Vector3(0.07,0.23,0.09),Vector3(-0.13,0.49,-0.05),_color("stone"))
-	detail_models.house(house)
-
-func _village(parent: Node3D) -> void:
-	_box(parent,Vector3(0.85,0.035,0.85),Vector3(0,0.018,0),_color("stone"))
-	_house(parent,Vector3(-0.19,0.04,-0.16),0.95)
-	_house(parent,Vector3(0.22,0.04,0.21),0.7)
-	_cylinder(parent,0.11,0.14,Vector3(-0.22,0.1,0.25),_color("wood"))
-
-func _barracks(parent: Node3D, color: Color) -> void:
-	_box(parent,Vector3(0.85,0.04,0.85),Vector3(0,0.02,0),_color("wood"))
-	_roof(parent,0.61,0.48,0.62,Vector3(-0.1,0.29,-0.12),_color("canvas"))
-	_roof(parent,0.22,0.31,0.025,Vector3(-0.1,0.22,0.205),_color("door"))
-	_flag(parent,Vector3(0.30,0.04,-0.28),color)
-	_box(parent,Vector3(0.17,0.17,0.17),Vector3(0.28,0.12,0.25),_color("wood"))
-	_cylinder(parent,0.07,0.24,Vector3(0.19,0.16,0.04),_color("stone"))
-
-func _forest(parent: Node3D, p: Vector2i) -> void:
-	for i in 2:
-		var x := -0.19 if i == 0 else 0.2
-		var z := -0.14 if i == 0 else 0.16
-		var height := 0.62 + float((p.x+p.y+i)%3)*0.07
-		detail_models.tree(parent,Vector3(x,0,z),height)
-
 func _build_unit(entry: Dictionary) -> void:
 	var p := Vector2i(int(entry.x),int(entry.y))
 	var anchor := UnitAnchor.new()
@@ -266,7 +179,6 @@ func _build_unit(entry: Dictionary) -> void:
 	anchor.set_meta("unit",entry.duplicate(true))
 	units.add_child(anchor)
 	var color := Color(String(model.rules.factions[entry.color].color))
-	_cylinder(anchor,0.29,0.025,Vector3(0,0.022,0),color)
 	var asset_path: String = model.rules.unit_textures.get(entry.type,"res://assets/unit_portraits/portrait_%s.png" % entry.type)
 	var hero: String = str(entry.get("hero_id","")) if entry.get("hero_id") != null else ""
 	if not hero.is_empty() and ResourceLoader.exists("res://assets/heroes/%s.png" % hero):
@@ -285,25 +197,45 @@ func _build_unit(entry: Dictionary) -> void:
 	sprite.alpha_cut = SpriteBase3D.ALPHA_CUT_DISCARD
 	sprite.shaded = false
 	if entry.get("has_acted",false):
-		sprite.modulate = Color(0.6,0.6,0.6)
+		sprite.modulate = Color(0.56, 0.56, 0.60)
+	else:
+		# 轻微阵营色调区分敌我(保留原立绘质感,但红蓝双方一眼可辨)
+		sprite.modulate = Color.WHITE.lerp(color, 0.16)
 	if texture:
 		sprite.pixel_size = float(model.rules.unit_height) / float(texture.get_height())
 	sprite.position.y = float(model.rules.unit_height)*0.5 + 0.035
-	# 佣兵站有驻军时，角色移到同一格的前沿，避免帐篷吞掉下半身。
+	# 佣兵站有驻军时,角色移到同一格的前沿,避免帐篷吞掉下半身。
 	if not String(model.cell(p).get("feature", "")).is_empty():
 		sprite.position += Vector3(0.22,0,0.22)
 	anchor.add_child(sprite)
-	# 暗盘跟着角色走，驻军前移时阴影不会留在格子正中。
+	# 双层阵营底座(外环亮阵营色 + 内盘深色),驻军前移时底座跟着角色走
+	var foot_pos := Vector3(clampf(sprite.position.x, -0.08, 0.08), 0.020, clampf(sprite.position.z, -0.08, 0.08))
+	_cylinder(anchor, 0.39, 0.022, foot_pos, color.lightened(0.08))
+	_cylinder(anchor, 0.30, 0.026, foot_pos + Vector3(0, 0.004, 0), color.darkened(0.45))
+	# 暗盘跟着角色走,驻军前移时阴影不会留在格子正中。
 	_add_ground_shadow(anchor, Vector3(sprite.position.x, 0.0, sprite.position.z))
 	if int(entry.get("hp",-1))>=0 and int(entry.get("max_hp",-1))>0:
+		var hp_val := int(entry.hp)
+		var max_hp := maxi(1, int(entry.max_hp))
+		var ratio := clampf(float(hp_val) / float(max_hp), 0.0, 1.0)
+		var bar := Sprite3D.new()
+		bar.name = "HealthBar"
+		bar.texture = _hp_bar_texture(color, ratio)
+		bar.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+		bar.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+		bar.shaded = false
+		bar.pixel_size = 0.0082
+		bar.position = Vector3(sprite.position.x, float(model.rules.unit_height) + 0.12, sprite.position.z)
+		anchor.add_child(bar)
+
 		var label := Label3D.new()
 		label.name = "HealthLabel"
-		label.text = "%d/%d" % [int(entry.hp),int(entry.max_hp)]
+		label.text = "%d/%d" % [hp_val, max_hp]
 		label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
-		label.font_size = 32
-		label.outline_size = 8
-		label.pixel_size = 0.0055
-		label.position.y = float(model.rules.unit_height)+0.2
+		label.font_size = 24
+		label.outline_size = 6
+		label.pixel_size = 0.0042
+		label.position = Vector3(sprite.position.x, float(model.rules.unit_height) + 0.25, sprite.position.z)
 		anchor.add_child(label)
 	_add_unit_badges(anchor,entry)
 	var body := StaticBody3D.new()
@@ -357,3 +289,27 @@ func _add_unit_badges(anchor: Node3D, entry: Dictionary) -> void:
 func select(p: Vector2i, xray: bool) -> void:
 	for coordinate in unit_nodes:
 		unit_nodes[coordinate].sprite.no_depth_test = xray and coordinate == p
+
+
+## 程序化生成头顶阵营色血条贴图(按 5% 步进缓存,避免每单位重复建图)。
+func _hp_bar_texture(faction_color: Color, ratio: float) -> Texture2D:
+	var step := clampi(int(roundf(ratio * 20.0)), 0, 20)
+	var key := "hpbar_%s_%d" % [faction_color.to_html(false), step]
+	if texture_cache.has(key):
+		return texture_cache[key]
+	var w := 64
+	var h := 10
+	var img := Image.create(w, h, false, Image.FORMAT_RGBA8)
+	var border := Color(0.06, 0.08, 0.11, 0.94)
+	var track := Color(0.11, 0.14, 0.18, 0.90)
+	var fill := faction_color.lightened(0.12)
+	var shine := faction_color.lightened(0.38)
+	img.fill(border)
+	img.fill_rect(Rect2i(2, 2, w - 4, h - 4), track)
+	var fill_w := int(roundf(float(w - 4) * float(step) / 20.0))
+	if fill_w > 0:
+		img.fill_rect(Rect2i(2, 2, fill_w, h - 4), fill)
+		img.fill_rect(Rect2i(2, 2, fill_w, 2), shine)
+	var tex := ImageTexture.create_from_image(img)
+	texture_cache[key] = tex
+	return tex

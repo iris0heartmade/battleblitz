@@ -25,10 +25,17 @@ var _selected_hero_id := ""
 # 让"完成整备 → 开始战斗"两步顺序在视觉上可读。
 var _prepare_confirmed: bool = false
 var _mission_expanded := true
+# 页签内操作按钮(装备选中 / 购买选中 / 转职 / 分配点数…)。
+# 旧版响应式整备页把这两个按钮丢了,提示文案却还写着「使用整备操作」,
+# 玩家无法购买或装备。由控制器通过 set_tab_actions() 按页签下发文案与可用态。
+var _tab_action_row: HBoxContainer = null
+var _tab_primary: Button = null
+var _tab_secondary: Button = null
 
 
 func _ready() -> void:
 	preload("res://scripts/ui/premium_ui.gd").decorate(self, "prepare")
+	_build_tab_actions()
 	_apply_theme()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
@@ -57,8 +64,44 @@ func _ready() -> void:
 	_on_tab_pressed("heroes")
 
 
+func _build_tab_actions() -> void:
+	var host := %ContentInsightPanel.get_parent() as Control
+	_tab_action_row = HBoxContainer.new()
+	_tab_action_row.name = "TabActionRow"
+	_tab_action_row.alignment = BoxContainer.ALIGNMENT_END
+	_tab_action_row.add_theme_constant_override("separation", 12)
+	host.add_child(_tab_action_row)
+	_tab_secondary = Button.new()
+	_tab_secondary.name = "TabSecondaryAction"
+	_tab_secondary.custom_minimum_size = Vector2(140, 50)
+	_tab_secondary.pressed.connect(_request_action.bind("tab_secondary"))
+	_tab_action_row.add_child(_tab_secondary)
+	_tab_primary = Button.new()
+	_tab_primary.name = "TabPrimaryAction"
+	_tab_primary.custom_minimum_size = Vector2(170, 50)
+	_tab_primary.pressed.connect(_request_action.bind("tab_primary"))
+	_tab_action_row.add_child(_tab_primary)
+	set_tab_actions("", false, "", false)
+
+
+## 控制器按当前页签下发操作按钮。文案为空即隐藏该按钮。
+func set_tab_actions(primary_text: String, primary_enabled: bool, secondary_text: String = "", secondary_enabled: bool = false) -> void:
+	if _tab_primary == null:
+		return
+	_tab_primary.text = primary_text
+	_tab_primary.visible = primary_text != ""
+	_tab_primary.disabled = not primary_enabled
+	_tab_secondary.text = secondary_text
+	_tab_secondary.visible = secondary_text != ""
+	_tab_secondary.disabled = not secondary_enabled
+	_tab_action_row.visible = _tab_primary.visible or _tab_secondary.visible
+	_apply_responsive_layout()
+
+
 func _request_action(action: String) -> void:
 	match action:
+		"tab_primary", "tab_secondary":
+			set_action_status("正在处理…")
 		"start":
 			set_action_status("正在创建战斗，请稍候...")
 		"complete":
@@ -186,9 +229,14 @@ func set_prepare_ready(ready: bool) -> void:
 	if ready:
 		%CompleteAction.text = "✓  整备完成"
 		%StartAction.text = "开始战斗 →"
+		# 整备就绪后主操作换成「开始战斗」,原先它一直是浅色次要按钮,看起来像不可点。
+		MainlineTheme.apply_primary(%StartAction)
+		MainlineTheme.apply_secondary(%CompleteAction)
 	else:
 		%CompleteAction.text = "1  完成整备"
 		%StartAction.text = "2  开始战斗 →"
+		MainlineTheme.apply_primary(%CompleteAction)
+		MainlineTheme.apply_secondary(%StartAction)
 
 
 func set_choices(kind: String, entries: Array, selected_index: int = 0, hint: String = "") -> void:
@@ -297,7 +345,8 @@ func _apply_responsive_layout() -> void:
 	_place($Layout/ActionSafe, 0, 0.91, 1, 1)
 	var hero_page := _active_tab == "heroes"
 	var equipment_page := _active_tab == "equipment"
-	var choices_page := equipment_page or _active_tab == "shop"
+	var list_page := _active_tab == "roster" or _active_tab == "mercenary"
+	var choices_page := equipment_page or _active_tab == "shop" or list_page
 	%RosterPanel.custom_minimum_size.x = 220 if compact else 250
 	%MissionPanel.visible = _mission_expanded
 	%MissionPanel.custom_minimum_size.x = 280
@@ -327,8 +376,8 @@ func _apply_responsive_layout() -> void:
 	%ChoiceList.custom_minimum_size.y = 0
 	%ContentInsightPanel.custom_minimum_size = Vector2.ZERO
 	%ContentInsightPanel.visible = choices_page
-	%InsightBody.add_theme_font_size_override("font_size", 23)
-	%InsightTitle.add_theme_font_size_override("font_size", 27)
+	%InsightBody.add_theme_font_size_override("font_size", 20 if equipment_page else 23)
+	%InsightTitle.add_theme_font_size_override("font_size", 24 if equipment_page else 27)
 	%ChoiceHint.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	%MissionChecklist.visible = false
 	%ChoiceHint.visible = choices_page and not %ChoiceHint.text.is_empty()
@@ -342,10 +391,26 @@ func _apply_responsive_layout() -> void:
 		_place(%HeroHeaderRow, 0, 0.02, 1, 0.99)
 	if equipment_page:
 		_place(%HeroHeaderRow, 0, 0.18, 0.28, 0.80)
-	_place(%ChoiceList, 0.30 if equipment_page else 0.02, 0.20, 0.62 if equipment_page else 0.48, 0.88)
-	_place(%ContentInsightPanel, 0.65 if equipment_page else 0.52, 0.18, 0.99, 0.98)
+	if _active_tab == "shop" or list_page:
+		# 商店 / 部队 / 佣兵页:左侧顶部一条摘要(金币或可部署数),下方是列表。
+		# 摘要栏收窄,避免 ContentBody 压住 ChoiceList 导致叠字。
+		_place(%HeroHeaderRow, 0, 0.17, 0.50, 0.22)
+		_place(%ChoiceList, 0.02, 0.24, 0.48, 0.88)
+		_place(%ChoiceHint, 0.02, 0.89, 0.48, 0.99)
+	else:
+		_place(%ChoiceList, 0.30 if equipment_page else 0.02, 0.20, 0.62 if equipment_page else 0.48, 0.88)
+		_place(%ChoiceHint, 0.30, 0.90, 0.62, 0.99)
+	_place(%ContentInsightPanel, 0.65 if equipment_page else 0.52, 0.18, 0.99, 0.81 if _tab_action_row != null and _tab_action_row.visible else 0.98)
 	_place(%EquipmentIconRow, 0.01, 0.84, 0.28, 0.99)
-	_place(%ChoiceHint, 0.30, 0.90, 0.62, 0.99)
+	if not (_active_tab == "shop" or list_page):
+		_place(%ChoiceHint, 0.30, 0.90, 0.62, 0.99)
+	if _tab_action_row != null:
+		if hero_page:
+			_place(_tab_action_row, 0.50, 0.85, 0.98, 0.97)
+		else:
+			_place(_tab_action_row, 0.65 if equipment_page else 0.52, 0.85, 0.99, 0.97)
+		for b in [_tab_primary, _tab_secondary]:
+			b.add_theme_font_size_override("font_size", 20)
 	for icon in %EquipmentIconRow.get_children():
 		icon.custom_minimum_size = Vector2(64, 82)
 	for tab in _tabs.get_children():
@@ -396,6 +461,9 @@ func _apply_theme() -> void:
 		action_bar.move_child(%AbandonAction, %BackAction.get_index() + 1)
 	MainlineTheme.apply_secondary(%AbandonAction)
 	MainlineTheme.apply_secondary(%StartAction)
+	if _tab_primary != null:
+		MainlineTheme.apply_primary(_tab_primary)
+		MainlineTheme.apply_secondary(_tab_secondary)
 	# 未确认整备前 StartAction 视觉降一档(disabled 态),让完成整备的引导语义生效。
 	if not _prepare_confirmed:
 		%StartAction.disabled = true

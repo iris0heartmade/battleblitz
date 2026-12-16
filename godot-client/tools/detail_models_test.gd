@@ -32,7 +32,15 @@ func run() -> void:
 		checks.buildings_clear = checks.buildings_clear and String(board.model.cell(p).feature).is_empty()
 		snapshot.append([child.position,child.get_child_count()])
 	checks.four_terrains = kinds.size()==4
-	checks.real_meshes = layer.find_children("*","MeshInstance3D",true,false).size()>50
+	# 模型库把每格装饰合并成一个网格，节点数比旧的“一个零件一个节点”少得多，
+	# 所以这里不再数节点总数，改为要求每个装饰都真的带一个非空网格。
+	var mesh_nodes := layer.find_children("*","MeshInstance3D",true,false)
+	checks.real_meshes = mesh_nodes.size()>20
+	checks.every_detail_has_mesh = true
+	for child in layer.get_children():
+		var model_node: MeshInstance3D = child.get_node_or_null("Model")
+		checks.every_detail_has_mesh = checks.every_detail_has_mesh and model_node != null \
+			and model_node.mesh != null and model_node.mesh.get_surface_count()>0
 	var original_count := layer.get_child_count()
 	board.terrain.rebuild()
 	var rebuilt: Array = []
@@ -51,6 +59,8 @@ func run() -> void:
 			if not target.is_empty():
 				checks["capture_"+str(angle)] = root.get_texture().get_image().save_png(target+"-"+str(angle)+".png")==OK
 	print("DETAIL_MODEL_RESULT="+JSON.stringify(checks))
+	print("DETAIL_STATS=anchors:%d mesh_nodes:%d cached_meshes:%d" % [
+		layer.get_child_count(), mesh_nodes.size(), board.terrain.contents.detail_models.meshes.size()])
 	board.queue_free()
 	await process_frame
 	quit(0 if checks.values().all(func(ok): return ok) else 1)

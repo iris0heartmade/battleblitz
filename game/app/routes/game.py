@@ -1453,10 +1453,16 @@ async def start_game(
             # (in case DB default drifted or was wrong).
             game.phase = "player"
 
-    # P2.6 — units are now data-driven by initial_units per map; the log
-    # line below uses the spawned count from the DB. Falling back to 0 if
-    # the spawn hasn't happened yet.
-    roster_total = 0  # Filled in by _start_battle_internal; pre-start placeholder
+    # P2.6 — units are data-driven by initial_units per map.
+    # 日志里的 units 数量必须取真实落库行数,否则永远是 0,
+    # 排查"单位有没有生成"时会被严重误导(实测踩过:
+    # 日志显示 units=0,但客户端实际收到了 2 个单位)。
+    spawned_units = (
+        await session.execute(
+            select(Unit).where(Unit.player_id.in_([p.id for p in players]))
+        )
+    ).scalars().all()
+    roster_total = len(spawned_units)
 
     session.add(
         ActionLog(
@@ -1469,9 +1475,9 @@ async def start_game(
     )
 
     logger.info(
-        "Game started: id=%d players=%d units=%d map_preset=%s seed=%d",
+        "Game started: id=%d players=%d units=%d map_preset=%s seed=%s",
         game_id, len(players),
-        roster_total * len(players),
+        roster_total,
         getattr(game, "map_preset", None) or "classic", game.map_seed,
     )
     audit.info(

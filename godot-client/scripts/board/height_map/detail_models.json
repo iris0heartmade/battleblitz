@@ -1,34 +1,104 @@
 {
-  "edge_radius": 0.33,
+  "edge_radius": 0.3,
   "terrains": {
     "grass": {
-      "density": 80
+      "density": 80,
+      "variants": ["grass_tuft", "grass_bush", "grass_flowers", "grass_pebbles", "grass_mushrooms", "grass_glowshrooms", "grass_sapling"],
+      "weights": [30, 20, 16, 12, 10, 6, 6]
     },
     "rock": {
-      "density": 45
+      "density": 45,
+      "variants": ["rock_boulders", "rock_pile", "rock_slab", "rock_rubble", "rock_crystal", "rock_rune"],
+      "weights": [30, 24, 16, 16, 8, 6]
     },
     "sand": {
-      "density": 70
+      "density": 70,
+      "variants": ["sand_dune", "sand_drygrass", "sand_pebbles", "sand_stump", "sand_buried"],
+      "weights": [30, 24, 18, 16, 12]
     },
     "water": {
-      "density": 35
+      "density": 35,
+      "variants": ["water_reeds", "water_lily", "water_stone", "water_reeds_stone", "water_glowlily"],
+      "weights": [34, 24, 20, 14, 8]
     }
+  },
+  "features": {
+    "castle": {"variants": 2, "banner": true},
+    "village": {"variants": 3, "banner": true},
+    "barracks": {"variants": 2, "banner": true},
+    "forest": {"variants": 3},
+    "wall": {"variants": 2},
+    "gate": {"variants": 1},
+    "bridge": {"variants": 1},
+    "road": {"variants": 2},
+    "stairs": {"variants": 1},
+    "vault": {"variants": 1}
   },
   "palette": {
     "turf": "687d45",
     "grass": "7f9149",
+    "grass_dark": "5a6c38",
     "leaf": "42654a",
     "leaf_light": "718650",
+    "leaf_dark": "30493a",
+    "pine": "2f5240",
+    "pine_dark": "24402f",
+    "pine_light": "4a6f52",
+    "bark": "5d4736",
+    "bark_dark": "43342a",
+    "bark_light": "7b6048",
     "stone": "687775",
     "stone_light": "89978d",
+    "stone_dark": "4a5654",
     "moss": "5e754a",
     "sand": "c9ad77",
     "sandstone": "ac8d62",
+    "sand_dark": "a58a5c",
     "dry_grass": "93824a",
     "shoal": "b6b38b",
     "reed": "7c8951",
+    "reed_head": "6b4f35",
     "timber": "64503b",
+    "timber_dark": "47382a",
+    "plank": "8a6b4a",
     "glass": "c7ba7c",
-    "roof_trim": "916951"
+    "roof_trim": "916951",
+    "wall": "c4b9a0",
+    "plaster": "d6cbb0",
+    "dirt": "7a6248",
+    "tile": "8a4f3f",
+    "tile_dark": "6a3a2f",
+    "thatch": "b89a5e",
+    "thatch_dark": "8f7446",
+    "canvas": "c8b98b",
+    "canvas_dark": "a39468",
+    "door": "3e3934",
+    "iron": "3b3f44",
+    "iron_light": "5c626a",
+    "gold": "d8b24a",
+    "rope": "8d7a55",
+    "hay": "c9a955",
+    "straw": "b79a52",
+    "water_dark": "2c5559",
+    "ripple": "a9cbd0",
+    "lily": "5f8f5a",
+    "lily_dark": "487048",
+    "lily_flower": "f0d8e8",
+    "flower_white": "efe9d8",
+    "flower_yellow": "e3c24f",
+    "flower_blue": "7f9fe0",
+    "flower_red": "c9574f",
+    "mushroom_cap": "b5523f",
+    "mushroom_stem": "e3d8c4",
+    "shell": "e6dccb",
+    "window_glow": "f2c66b",
+    "rune": "7fe3d4",
+    "crystal": "9be0ff",
+    "crystal_dark": "4a86b8",
+    "flame": "ffa63c",
+    "flame_core": "ffe08a",
+    "glowshroom": "6ff0c8",
+    "glowlily": "b9a8ff",
+    "gold_glow": "f5d76a"
   }
 }

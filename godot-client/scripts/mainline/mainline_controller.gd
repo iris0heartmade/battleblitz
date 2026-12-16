@@ -15,12 +15,15 @@ const MainlineTheme = preload("res://scripts/ui/mainline_theme.gd")
 const StatusBadge = preload("res://scripts/ui/_components/status_badge.gd")
 const SectionHeader = preload("res://scripts/ui/_components/section_header.gd")
 const SaveLabelText = preload("res://scripts/ui/save_label_text.gd")
+const CnLabels = preload("res://scripts/ui/cn_labels.gd")
 
 const _DEFAULT_MAINLINE_ID := "chapter_01_steel_rebellion"
 const _MANUAL_SLOT_COUNT := 3
 const _SLOT_LOAD_TIMEOUT_SEC := 3.0
 
 var _main: Node = null
+# 空白档案「开始新战役」时使用的起始章节(战役档案页下拉选择)
+var _new_game_mainline_id: String = _DEFAULT_MAINLINE_ID
 
 @onready var campaign_panel = $CampaignPanel
 @onready var prepare_panel = $PreparePanel
@@ -140,6 +143,8 @@ func _connect_responsive_mainline_panels() -> void:
 	if campaign_panel != null and is_instance_valid(campaign_panel):
 		campaign_panel.connect("slot_requested", Callable(self, "_on_responsive_slot_requested"))
 		campaign_panel.connect("back_requested", Callable(self, "_on_ml_back_pressed"))
+		if campaign_panel.has_signal("chapter_selected"):
+			campaign_panel.connect("chapter_selected", Callable(self, "_on_campaign_chapter_selected"))
 	if prepare_panel != null and is_instance_valid(prepare_panel):
 		prepare_panel.connect("tab_requested", Callable(self, "_on_prepare_tab_pressed"))
 		prepare_panel.connect("hero_requested", Callable(self, "_on_responsive_hero_requested"))
@@ -154,17 +159,83 @@ func _on_responsive_slot_requested(slot_index: int, occupied: bool) -> void:
 		_on_slot_new_game_pressed(slot_index)
 
 
+func _on_campaign_chapter_selected(mainline_id: String) -> void:
+	if mainline_id != "":
+		_new_game_mainline_id = mainline_id
+
+
+## 主线章节列表(正式章,去掉 chapter_test_*)→ 战役档案页的「起始章节」下拉。
+## 旧版章节列表所在容器被永久隐藏,第 2~6 章在客户端没有任何入口。
+func _on_campaign_chapters_response(body: Variant, code: int = 0) -> void:
+	if code < 200 or code >= 300 or not (body is Array):
+		return
+	_mainline_list_cache = (body as Array).duplicate(true)
+	_push_campaign_chapters()
+	_render_responsive_slot_panel()
+
+
+func _formal_chapters() -> Array[Dictionary]:
+	var out: Array[Dictionary] = []
+	for item in _mainline_list_cache:
+		if not (item is Dictionary):
+			continue
+		var ml: Dictionary = item
+		var id := str(ml.get("id", ""))
+		if id == "" or id.begins_with("chapter_test"):
+			continue
+		out.append({
+			"id": id,
+			"title": str(ml.get("title", id)),
+			"number": _chapter_number(id),
+			"battles": int(ml.get("battle_count", ml.get("total_battles", 0))),
+			"synopsis": str(ml.get("synopsis", ml.get("description", ""))),
+			"cleared": _cleared_mainline_ids.has(id),
+		})
+	out.sort_custom(func(a: Dictionary, b: Dictionary) -> bool: return int(a.get("number", 0)) < int(b.get("number", 0)))
+	return out
+
+
+func _push_campaign_chapters() -> void:
+	if campaign_panel == null or not is_instance_valid(campaign_panel) or not campaign_panel.has_method("set_chapters"):
+		return
+	var chapters := _formal_chapters()
+	var known := false
+	for ch in chapters:
+		if str(ch.get("id", "")) == _new_game_mainline_id:
+			known = true
+	if not known and not chapters.is_empty():
+		_new_game_mainline_id = str(chapters[0].get("id", _DEFAULT_MAINLINE_ID))
+	campaign_panel.call("set_chapters", chapters, _new_game_mainline_id)
+
+
+## "chapter_03_crown_shadow" → 3;解析不到返回 1。
+func _chapter_number(mainline_id: String) -> int:
+	var re := RegEx.new()
+	re.compile("chapter_(\\d+)")
+	var m := re.search(mainline_id)
+	return maxi(1, int(m.get_string(1))) if m != null else 1
+
+
 func _on_responsive_hero_requested(hero_id: String) -> void:
 	_main._selected_prepare_hero_id = hero_id
 	_render_mainline_prepare()
 
 
 func _on_responsive_prepare_choice(kind: String, index: int) -> void:
+	# 响应式整备页的列表顺序 = payload 里的顺序,直接按下标取 id。
+	# 旧版转发给隐藏的旧下拉框(顺序/过滤规则不同),会选错物品。
 	match kind:
 		"equipment":
-			_on_prepare_equipment_selected(index)
+			var catalog: Array = _main._mainline_prepare_payload.get("equipment_catalog", []) if _main._mainline_prepare_payload.get("equipment_catalog", []) is Array else []
+			if index >= 0 and index < catalog.size() and catalog[index] is Dictionary:
+				var entry: Dictionary = catalog[index]
+				_main._selected_prepare_equipment_id = str(entry.get("equipment_id", entry.get("item_id", "")))
+				_render_mainline_prepare()
 		"shop":
-			_on_prepare_shop_item_selected(index)
+			var items: Array = _main._mainline_shop_payload.get("items", []) if _main._mainline_shop_payload.get("items", []) is Array else []
+			if index >= 0 and index < items.size() and items[index] is Dictionary:
+				_main._selected_prepare_shop_item_id = str((items[index] as Dictionary).get("item_id", ""))
+				_render_mainline_prepare()
 		"merc_unit":
 			_on_prepare_merc_unit_selected(index)
 		"merc_stat":
@@ -173,6 +244,10 @@ func _on_responsive_prepare_choice(kind: String, index: int) -> void:
 
 func _on_responsive_prepare_action(action: String) -> void:
 	match action:
+		"tab_primary":
+			_on_prepare_primary_action_pressed()
+		"tab_secondary":
+			_on_prepare_secondary_action_pressed()
 		"back":
 			_on_ml_back_pressed()
 		"refresh":
@@ -198,6 +273,14 @@ func _confirm_abandon_mainline() -> void:
 func _set_prepare_action_status(message: String, is_error: bool = false) -> void:
 	if prepare_panel != null and is_instance_valid(prepare_panel) and prepare_panel.has_method("set_action_status"):
 		prepare_panel.call("set_action_status", message, is_error)
+
+
+func _error_detail(body: Variant) -> String:
+	if body is Dictionary:
+		var d: Variant = (body as Dictionary).get("detail", (body as Dictionary).get("message", ""))
+		if d is String and (d as String) != "":
+			return "：" + (d as String)
+	return ""
 
 
 # Keep the campaign presentation in this controller.  The mainline module was
@@ -318,7 +401,11 @@ func _on_ml_slots_response(body: Variant, code: int = 0) -> void:
 			rec["slot_index"] = int(rec.get("slot_index", i))
 			_manual_slot_records[i] = rec
 	ml_title.text = "主线存档"
+	_push_campaign_chapters()
 	_render_mainline_slots()
+	# 存档槽仍是默认入口(FE8 slot-first);槽位到了再拉章节列表,填充空档的「起始章节」下拉。
+	if _mainline_list_cache.is_empty():
+		NetworkClient.list_mainlines(Callable(self, "_on_campaign_chapters_response"), _main._user_name)
 
 
 func _start_slot_load_timeout(request_id: int) -> void:
@@ -360,11 +447,30 @@ func _render_responsive_slot_panel() -> void:
 			records.append({})
 			continue
 		var chapter_index := int(record.get("chapter_index", 0)) + 1
-		var chapter_title := _display_mainline_title(str(record.get("mainline_id", "")))
+		var mainline_id := str(record.get("mainline_id", ""))
+		var chapter_title := _display_mainline_title(mainline_id)
+		# 存档里的 chapter_index 实际是「章内第几战」(0 起);章号从 mainline_id 解析。
+		var battle_no := chapter_index
+		var battle_total := maxi(_battle_count_for_mainline(mainline_id), battle_no)
+		var ch_no := _chapter_number(mainline_id)
+		var pct := int(round(100.0 * float(battle_no - 1) / float(battle_total))) if battle_total > 0 else 0
+		var synopsis := ""
+		for ch in _formal_chapters():
+			if str(ch.get("id", "")) == mainline_id:
+				synopsis = str(ch.get("synopsis", ""))
+		var saved_at := str(record.get("saved_at", record.get("updated_at", record.get("created_at", ""))))
+		if saved_at.length() >= 16:
+			saved_at = saved_at.substr(0, 16).replace("T", " ")
 		records.append({
 			"title": chapter_title,
-			"summary": "第 %d 章 · 继续当前主线进度" % chapter_index,
-			"intel": "章节：%s\n进度：第 %d 章\n选择继续以进入战前整备。" % [chapter_title, chapter_index],
+			"summary": "第 %d 章 · 第 %d/%d 战" % [ch_no, battle_no, battle_total] if battle_total > 0 else "第 %d 章 · 第 %d 战" % [ch_no, battle_no],
+			"chapter": "第 %d 章" % ch_no,
+			"progress": "进度：%d%%" % pct,
+			"next_mission": "下一战：第 %d 战" % battle_no,
+			"enemy_preview": "敌情：%s" % (synopsis if synopsis != "" else "进入整备后可查看敌军编成"),
+			"recommend": "存档：%s" % str(record.get("label", "手动存档")),
+			"save_time": "保存：%s" % (saved_at if saved_at != "" else "—"),
+			"intel": "章节：%s\n进度：第 %d 战\n选择继续以进入战前整备。" % [chapter_title, battle_no],
 		})
 	campaign_panel.set_slots(records)
 
@@ -476,7 +582,8 @@ func _on_slot_continue_pressed(slot_index: int) -> void:
 
 func _on_slot_new_game_pressed(slot_index: int) -> void:
 	_active_slot_index = slot_index
-	_main._selected_mainline_id = _DEFAULT_MAINLINE_ID
+	var new_id := _new_game_mainline_id if _new_game_mainline_id != "" else _DEFAULT_MAINLINE_ID
+	_main._selected_mainline_id = new_id
 	# 1) 立即给玩家反馈:按"已载入最小整备数据"渲染 PreparePanel,然后切到 PreparePanel。
 	#    之前只发 HTTP 请求等后端,无后端时 10 秒超时后才回 mainline view,
 	#    玩家感觉"按了无反应"。现在按下立即进入后续界面。
@@ -497,9 +604,9 @@ func _on_slot_new_game_pressed(slot_index: int) -> void:
 		# 无后端:玩家可在 PreparePanel 看默认 3 英雄 + 4 佣兵 + 金币 1000
 		_main._update_status("槽 %d: 离线模式(后端未连接),使用默认整备数据" % (slot_index + 1))
 		return
-	NetworkClient.get_mainline_prepare(_DEFAULT_MAINLINE_ID, _main._user_name, Callable(self, "_on_mainline_prepare_response").bind(_DEFAULT_MAINLINE_ID))
+	NetworkClient.get_mainline_prepare(new_id, _main._user_name, Callable(self, "_on_mainline_prepare_response").bind(new_id))
 	# 3) slot 直接开始新战役(测试契约期望):bind(slot_index),最后参数 true 表示新建存档
-	NetworkClient.start_mainline(_DEFAULT_MAINLINE_ID, _main._user_name, false, [], Callable(self, "_on_slot_new_start_response").bind(slot_index), true)
+	NetworkClient.start_mainline(new_id, _main._user_name, false, [], Callable(self, "_on_slot_new_start_response").bind(slot_index), true)
 
 
 # 离线 / 后端未启动时给玩家一个最小可玩的整备数据,确保点空槽"开始新游戏"立刻能进入 PreparePanel。
@@ -553,9 +660,9 @@ func _on_slot_new_start_response(body: Variant, code: int, slot_index: int) -> v
 	if code < 200 or code >= 300 or not (body is Dictionary):
 		_on_mainline_start_response(body, code)
 		return
-	var mainline_id := str(body.get("mainline_id", _DEFAULT_MAINLINE_ID))
+	var mainline_id := str(body.get("mainline_id", _new_game_mainline_id))
 	var battle_index := int(body.get("battle_index", 0))
-	var label := "第 %d 章 - 新游戏" % (battle_index + 1)
+	var label := "%s - 新游戏" % _display_mainline_title(mainline_id)
 	NetworkClient.save_manual(
 		_main._user_name,
 		slot_index,
@@ -668,7 +775,15 @@ func _on_ml_card_pressed(mainline_id: String) -> void:
 func _render_selected_chapter_preview(mainline_id: String) -> void:
 	if ml_right_placeholder == null or not is_instance_valid(ml_right_placeholder):
 		return
+	# 静态子节点 ml_rp_hint 是"章节信息不可用"的占位文案。
+	# 它在场景里长期挂在 ml_right_placeholder 下,不能跟着动态内容一起
+	# queue_free —— 否则后面再访问 ml_rp_hint 会抛
+	# "Invalid assignment ... on a base object of type 'previously freed'"。
+	# 这里只隐藏它,动态内容才真正释放。
 	for child in ml_right_placeholder.get_children():
+		if child == ml_rp_hint:
+			ml_rp_hint.visible = false
+			continue
 		ml_right_placeholder.remove_child(child)
 		child.queue_free()
 	var ml: Dictionary = {}
@@ -677,9 +792,11 @@ func _render_selected_chapter_preview(mainline_id: String) -> void:
 			ml = m
 			break
 	if ml.is_empty():
+		if ml_rp_hint == null or not is_instance_valid(ml_rp_hint):
+			return
+		ml_rp_hint.visible = true
 		ml_rp_hint.text = "(章节信息不可用)"
 		ml_rp_hint.add_theme_color_override("font_color", MenuTheme.C_PLACEHOLDER)
-		ml_right_placeholder.add_child(ml_rp_hint)
 		return
 	var title: String = str(ml.get("title", "?"))
 	var battles: int = int(ml.get("battle_count", 0))
@@ -1017,7 +1134,7 @@ func _render_responsive_prepare_panel() -> void:
 			"hero_id": str(hero.get("hero_id", "")),
 			"name": str(hero.get("name", "英雄")),
 			"level": int(hero.get("level", 1)),
-			"hp": str(stats.get("hp", "-")),
+			"hp": _fmt_stat(stats.get("hp", null)),
 			"equipment_summary": _display_equipment_name(str(equipment.get("weapon", "未装备"))),
 		})
 	prepare_panel.set_heroes(roster_cards)
@@ -1035,51 +1152,155 @@ func _render_responsive_prepare_panel() -> void:
 	prepare_panel.set_choices("", [])
 	var title := "战前整备"
 	var body := "选择左侧英雄查看能力与装备。"
+	var gold := int(inventory.get("gold", 0))
 	match _main._mainline_prepare_tab:
 		"heroes":
 			var focused := _focused_prepare_hero()
 			if not focused.is_empty():
 				var stats: Dictionary = focused.get("base_stats", {}) if focused.get("base_stats", {}) is Dictionary else {}
 				var skills: Array = focused.get("learned_skills", []) if focused.get("learned_skills", []) is Array else []
+				var skill_names: Array[String] = []
+				for s in skills:
+					skill_names.append(CnLabels.skill_cn(str(s)))
 				title = "%s · %s" % [str(focused.get("name", "英雄")), _display_class_name(str(focused.get("class_id", "")))]
-				body = "等级 %d · 经验 %d\n生命 %s  攻击 %s  防御 %s\n速度 %s  魔攻 %s  魔防 %s\n技能：%s" % [int(focused.get("level", 1)), int(focused.get("exp", 0)), stats.get("hp", "-"), stats.get("atk", "-"), stats.get("def", "-"), stats.get("spd", "-"), stats.get("matk", "-"), stats.get("mdef", "-"), "、".join(skills) if not skills.is_empty() else "暂无"]
+				var stat_pairs: Array[String] = []
+				for pair in [["生命", "hp"], ["攻击", "atk"], ["防御", "def"], ["速度", "spd"], ["魔攻", "matk"], ["魔防", "mdef"]]:
+					# 没有的属性直接不显示,不再出现「速度 -」
+					if stats.has(pair[1]) and stats.get(pair[1]) != null:
+						stat_pairs.append("%s %s" % [pair[0], _fmt_stat(stats.get(pair[1]))])
+				var stat_lines: Array[String] = []
+				for i in range(0, stat_pairs.size(), 3):
+					stat_lines.append("  ".join(stat_pairs.slice(i, i + 3)))
+				body = "等级 %d · 经验 %d\n%s\n技能：%s" % [int(focused.get("level", 1)), int(focused.get("exp", 0)), "\n".join(stat_lines), "、".join(skill_names) if not skill_names.is_empty() else "暂无"]
 		"equipment":
 			var hero := _focused_prepare_hero()
 			var equipped: Dictionary = hero.get("equipment", {}) if hero.get("equipment", {}) is Dictionary else {}
 			var item := _selected_equippable_item()
 			title = "装备整备 · %s" % str(hero.get("name", "未选择英雄"))
-			body = "当前武器：%s\n当前防具：%s\n当前饰品：%s\n\n仓库选中：%s（%d 件）\n选择装备后可使用旧整备操作确认。" % [_display_equipment_name(str(equipped.get("weapon", "未装备"))), _display_equipment_name(str(equipped.get("armor", "未装备"))), _display_equipment_name(str(equipped.get("accessory", "未装备"))), _display_equipment_name(str(item.get("name", item.get("equipment_id", "未选择")))), int(inventory.get(str(item.get("equipment_id", "")), 0))]
+			body = "当前武器：%s\n当前防具：%s\n当前饰品：%s\n\n仓库选中：%s（%d 件）" % [_display_equipment_name(str(equipped.get("weapon", "未装备"))), _display_equipment_name(str(equipped.get("armor", "未装备"))), _display_equipment_name(str(equipped.get("accessory", "未装备"))), _display_equipment_name(str(item.get("name", item.get("equipment_id", "未选择")))), int(inventory.get(str(item.get("equipment_id", "")), 0))]
 			var catalog: Array = payload.get("equipment_catalog", []) if payload.get("equipment_catalog", []) is Array else []
 			var choices: Array[String] = []
 			var selected_choice := 0
 			for i in range(catalog.size()):
 				if not catalog[i] is Dictionary:
+					choices.append("—")
 					continue
 				var entry: Dictionary = catalog[i]
 				var entry_id := str(entry.get("equipment_id", entry.get("item_id", "")))
-				choices.append("%s · %d 件" % [_display_equipment_name(str(entry.get("name", entry_id))), int(inventory.get(entry_id, 0))])
+				var slot_cn: String = str({"weapon": "武器", "armor": "防具", "accessory": "饰品"}.get(str(entry.get("slot", "")), ""))
+				var label := _display_equipment_name(str(entry.get("name", entry_id)))
+				if slot_cn != "":
+					label = "[%s] %s" % [slot_cn, label]
+				choices.append("%s · %d 件" % [label, int(inventory.get(entry_id, 0))])
 				if entry_id == _main._selected_prepare_equipment_id:
 					selected_choice = i
-			prepare_panel.set_choices("equipment", choices, selected_choice, "选择仓库物品，再使用「整备操作」确认装备。")
+			prepare_panel.set_choices("equipment", choices, selected_choice, "选择仓库物品后,点右下角「装备选中」确认。")
 		"shop":
 			var shop_items: Array = _main._mainline_shop_payload.get("items", []) if _main._mainline_shop_payload.get("items", []) is Array else []
 			var shop_choices: Array[String] = []
-			for shop_item in shop_items:
+			var shop_selected := 0
+			for i in range(shop_items.size()):
+				var shop_item: Variant = shop_items[i]
 				if shop_item is Dictionary:
-					shop_choices.append("%s · %d 金币" % [str((shop_item as Dictionary).get("name", "商品")), int((shop_item as Dictionary).get("price", 0))])
-			prepare_panel.set_choices("shop", shop_choices, 0, "选择商品后使用整备操作购买。")
+					var price := int((shop_item as Dictionary).get("price", 0))
+					var suffix := "" if price <= gold else "  (金币不足)"
+					shop_choices.append("%s · %d 金币%s" % [str((shop_item as Dictionary).get("name", "商品")), price, suffix])
+					if str((shop_item as Dictionary).get("item_id", "")) == _main._selected_prepare_shop_item_id:
+						shop_selected = i
+				else:
+					shop_choices.append("—")
+			if shop_items.is_empty():
+				prepare_panel.set_choices("shop", [], 0, "商店商品载入中…" if _main._mainline_shop_payload.is_empty() else "商店暂无商品。")
+			else:
+				prepare_panel.set_choices("shop", shop_choices, shop_selected, "选择商品后,点右下角「购买选中」。")
+				if _main._selected_prepare_shop_item_id == "" and shop_items[0] is Dictionary:
+					_main._selected_prepare_shop_item_id = str((shop_items[0] as Dictionary).get("item_id", ""))
 			title = "战前商店"
-			body = "当前金币：%d\n选择商品后可进行购买。" % int(inventory.get("gold", 0))
+			# 只留一行金币数 —— 购买说明由 ChoiceHint 承担,
+			# 两处都写会出现重复文案,并把商品列表往下挤。
+			body = "当前金币：%d" % gold
 		"roster":
 			title = "部队编成"
-			body = "可部署部队：%d\n英雄将随主线出战；佣兵配置可在佣兵页调整。" % roster.size()
+			body = "可部署部队：%d" % roster.size()
+			var unit_lines: Array[String] = []
+			for i in range(roster.size()):
+				var u: Variant = roster[i]
+				if not (u is Dictionary):
+					continue
+				var unit: Dictionary = u
+				var is_hero := str(unit.get("hero_id", "")) != ""
+				var class_cn := _display_class_name(str(unit.get("class_id", unit.get("unit_type", ""))))
+				var unit_name := str(unit.get("name", class_cn))
+				unit_lines.append("%02d  %s · %s · %s · Lv.%d" % [i + 1, unit_name, "英雄" if is_hero else "佣兵", class_cn, int(unit.get("level", 1))])
+			prepare_panel.set_choices("roster", unit_lines, 0, "英雄固定出战;佣兵强化请到「佣兵」页。" if not unit_lines.is_empty() else "本战暂无可部署部队。")
 		"mercenary":
 			title = "佣兵配置"
-			body = "可用点数与可强化兵种会在此页加载。"
+			if _main._mainline_mercenary_payload.is_empty():
+				body = "佣兵配置载入中…"
+				prepare_panel.set_choices("merc_unit", [], 0, "")
+			else:
+				var balance: Dictionary = _main._mainline_mercenary_payload.get("balance", {}) if _main._mainline_mercenary_payload.get("balance", {}) is Dictionary else {}
+				var allocation: Dictionary = _main._mainline_mercenary_payload.get("allocation", {}) if _main._mainline_mercenary_payload.get("allocation", {}) is Dictionary else {}
+				var allowed: Array = balance.get("allowed_unit_types", []) if balance.get("allowed_unit_types", []) is Array else []
+				var upgrades: Dictionary = allocation.get("unit_type_upgrades", {}) if allocation.get("unit_type_upgrades", {}) is Dictionary else {}
+				body = "可用点数：%d" % int(_main._mainline_mercenary_payload.get("mercenary_points", 0))
+				var merc_lines: Array[String] = []
+				var merc_selected := 0
+				for i in range(allowed.size()):
+					var ut := str(allowed[i])
+					var per_unit: Dictionary = upgrades.get(ut, {}) if upgrades.get(ut, {}) is Dictionary else {}
+					var parts: Array[String] = []
+					for k in per_unit.keys():
+						parts.append("%s+%s" % [str(k).to_upper(), str(per_unit[k])])
+					merc_lines.append("%s  %s" % [_main._unit_type_cn(ut), ("· " + " ".join(parts)) if not parts.is_empty() else "· 未强化"])
+					if ut == _main._selected_prepare_merc_unit_type:
+						merc_selected = i
+				prepare_panel.set_choices("merc_unit", merc_lines, merc_selected, "选择兵种后,点「分配一点」。")
 		"saves":
 			title = "主线存档"
 			body = "主线进度会自动保存；手动存档请从主菜单的存档管理进入。"
 	prepare_panel.show_content(title, body)
+	_sync_responsive_tab_actions()
+
+
+## 响应式整备页的页签操作按钮(与旧版 ml_prep_action_btn 同一套判定)。
+func _sync_responsive_tab_actions() -> void:
+	if prepare_panel == null or not is_instance_valid(prepare_panel) or not prepare_panel.has_method("set_tab_actions"):
+		return
+	var payload: Dictionary = _main._mainline_prepare_payload
+	var has_prepare := not payload.is_empty()
+	var inventory: Dictionary = payload.get("inventory", {}) if payload.get("inventory", {}) is Dictionary else {}
+	match _main._mainline_prepare_tab:
+		"heroes":
+			var can_promote := _focused_prepare_hero_can_promote()
+			prepare_panel.set_tab_actions("转职" if can_promote else "", can_promote)
+		"equipment":
+			var hero := _focused_prepare_hero()
+			var equipped: Dictionary = hero.get("equipment", {}) if hero.get("equipment", {}) is Dictionary else {}
+			var weapon_v: Variant = equipped.get("weapon", null)
+			var has_weapon := weapon_v != null and not (str(weapon_v) in ["", "未装备", "<null>"])
+			prepare_panel.set_tab_actions("装备选中", _selected_equippable_item().has("slot"), "卸下武器", not hero.is_empty() and has_weapon)
+		"shop":
+			var item := _selected_shop_item()
+			var affordable := not item.is_empty() and int(item.get("price", 0)) <= int(inventory.get("gold", 0))
+			prepare_panel.set_tab_actions("购买选中" if (item.is_empty() or affordable) else "金币不足", affordable)
+		"mercenary":
+			var points := int(_main._mainline_mercenary_payload.get("mercenary_points", 0))
+			prepare_panel.set_tab_actions("分配一点", has_prepare and points > 0 and not _main._mainline_mercenary_payload.is_empty())
+		_:
+			prepare_panel.set_tab_actions("", false)
+
+
+## 属性显示:整数不带「.0」,缺失显示「—」。
+func _fmt_stat(v: Variant) -> String:
+	if v == null:
+		return "—"
+	if v is float:
+		var f: float = v
+		if is_equal_approx(f, round(f)):
+			return str(int(round(f)))
+		return "%.1f" % f
+	return str(v)
 
 
 func _display_class_name(class_id: String) -> String:
@@ -1621,8 +1842,10 @@ func _allocate_first_mercenary_point() -> void:
 func _on_prepare_mutation_response(body: Variant, code: int, label: String) -> void:
 	if code < 200 or code >= 300:
 		_main._update_status("%s失败" % label)
+		_set_prepare_action_status("%s失败%s" % [label, _error_detail(body)], true)
 		return
 	_main._update_status("%s完成，正在刷新整备..." % label)
+	_set_prepare_action_status("%s完成" % label)
 	NetworkClient.get_mainline_prepare(_main._selected_mainline_id, _main._user_name, Callable(self, "_on_mainline_prepare_response").bind(_main._selected_mainline_id))
 
 
@@ -1633,9 +1856,11 @@ func _on_prepare_mutation_response(body: Variant, code: int, label: String) -> v
 func _on_prepare_shop_purchase_response(body: Variant, code: int = 0) -> void:
 	if code < 200 or code >= 300:
 		_main._update_status("购买失败")
+		_set_prepare_action_status("购买失败%s" % _error_detail(body), true)
 		return
 	if body is Dictionary:
 		_main._update_status("购买完成，剩余金币 %d" % int((body as Dictionary).get("gold_remaining", 0)))
+		_set_prepare_action_status("购买完成，剩余金币 %d" % int((body as Dictionary).get("gold_remaining", 0)))
 	_main._mainline_shop_payload = {}
 	NetworkClient.get_mainline_prepare(_main._selected_mainline_id, _main._user_name, Callable(self, "_on_mainline_prepare_response").bind(_main._selected_mainline_id))
 	NetworkClient.get_post_battle_shop(_main._selected_mainline_id, _main._user_name, Callable(self, "_on_prepare_shop_response"))
@@ -1648,8 +1873,10 @@ func _on_prepare_shop_purchase_response(body: Variant, code: int = 0) -> void:
 func _on_prepare_mercenary_allocate_response(body: Variant, code: int = 0) -> void:
 	if code < 200 or code >= 300:
 		_main._update_status("佣兵点分配失败")
+		_set_prepare_action_status("佣兵点分配失败%s" % _error_detail(body), true)
 		return
 	_main._update_status("佣兵点已分配")
+	_set_prepare_action_status("佣兵点已分配")
 	_main._mainline_mercenary_payload = {}
 	NetworkClient.get_mercenary_config(_main._selected_mainline_id, _main._user_name, Callable(self, "_on_prepare_mercenary_response"))
 
