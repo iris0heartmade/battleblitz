@@ -17,16 +17,15 @@ class Healer(BaseUnitClass):
     display_en = "Healer"
     glyph = "疗"
 
-    base_hp = 40
-    base_atk = 5
-    base_def = 9
+    base_hp = 38
+    base_atk = 4
+    base_def = 8
     base_mov = 5
 
     # Magic stats — magic-type backline support. MATK lower than Warlock
-    # (it's not a primary attacker), MDEF matches Warlock so it doesn't
-    # get one-shotted by other magic units.
-    base_matk = 12
-    base_mdef = 12
+    # (it's not a primary attacker), MDEF high so it survives magic trades.
+    base_matk = 13
+    base_mdef = 14
     attack_kind = "magic"
 
     default_skills = ["heal"]
@@ -37,4 +36,4 @@ class Healer(BaseUnitClass):
     strong_against = []
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 65, 'atk': 35, 'def': 35, 'matk': 45, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 60, 'atk': 15, 'def': 25, 'matk': 45, 'mdef': 55, 'mov': 0}

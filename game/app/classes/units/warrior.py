@@ -14,10 +14,10 @@ class Warrior(BaseUnitClass):
     display_en = "Warrior"
     glyph = "斧"
 
-    # 数值 — FE8 L10 1:1(Fighter L10 expected)
-    base_hp = 28
-    base_atk = 10
-    base_def = 3
+    # Rebalanced to the 45-50 HP tier-1 scale (high HP/ATK, low DEF bruiser)
+    base_hp = 48
+    base_atk = 21
+    base_def = 7
     base_mov = 4
 
     # Magic stats — physical unit
@@ -34,4 +34,4 @@ class Warrior(BaseUnitClass):
     strong_against = []  # 暂无克制关系(斧克剑,剑系刚平衡)
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 80, 'atk': 50, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 85, 'atk': 55, 'def': 25, 'matk': 10, 'mdef': 15, 'mov': 0}

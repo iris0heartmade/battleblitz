@@ -658,14 +658,15 @@ CRIT_MULTIPLIER: Final[float] = 1.5
 
 
 # ============================================================
-# Progression configuration
+# Progression configuration (FE-style 100 EXP per level)
 # ============================================================
 
-EXP_PER_KILL: Final[int] = 10
-EXP_PER_ASSIST: Final[int] = 5   # if a teammate landed the killing blow
-EXP_TO_LEVEL: Final[int] = 60    # every 60 EXP triggers level-up (faster pacing)
+EXP_PER_KILL: Final[int] = 35     # ~3 kills per level
+EXP_PER_ASSIST: Final[int] = 15   # assist / support contribution
+EXP_PER_HIT: Final[int] = 10      # combat exchange / non-lethal hit
+EXP_TO_LEVEL: Final[int] = 100    # standard 100 EXP bar per level
 MAX_LEVEL: Final[int] = 20
-LEVEL_UP_STAT_BONUS: Final[float] = 0.05   # +5% to all base stats on level up
+LEVEL_UP_STAT_BONUS: Final[float] = 0.05   # legacy metadata retained for compatibility
 LEVEL_UP_BONUS_POINTS: Final[int] = 2      # manual stat points per level (auto for now)
 
 

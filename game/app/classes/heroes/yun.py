@@ -50,13 +50,13 @@ class Yun(BaseHero):
     # Inherits every combat framework stat from the warlock.
     base_class_id = "warlock"
 
-    # ── Stat overrides (designer-tuned deltas) ────────────────
-    hp_override = 50           # warlock 45 → 50   (more durable)
-    atk_override = 20          # warlock  8 → 20   (plot boost)
-    def_override = 11          # warlock 10 → 11
-    matk_override = 27         # warlock 22 → 27   (veteran caster)
-    # mdef_override = -- (inherit 12)
-    mov_override = 5           # warlock 5 → 5 (2026-08-10: all heroes uniform mov=5)
+    # ── Stat overrides (rebalanced protagonist warlock) ───────
+    hp_override = 44           # warlock 38 → 44 (protagonist durability)
+    atk_override = 10          # warlock  6 → 10 (non-zero for commander passive)
+    def_override = 9           # warlock  7 → 9
+    matk_override = 24         # warlock 21 → 24 (strong protagonist caster)
+    mdef_override = 13         # warlock 12 → 13
+    mov_override = 5           # all heroes uniform mov=5
     # mp_pool_override = -- (inherit 8)
 
     # ── Art assets (served from web/assets/heroes/) ───────────
@@ -85,7 +85,7 @@ class Yun(BaseHero):
     # Independent character growth rates. Heroes do not inherit class
     # growth rates; this table is the growth source of truth.
     character_growth_rates = {
-        'hp': 80, 'atk': 35, 'def': 35, 'matk': 90, 'mdef': 50, 'mov': 0,
+        'hp': 70, 'atk': 35, 'def': 30, 'matk': 75, 'mdef': 55, 'mov': 0,
     }
     # Legacy fallback kept for old fixtures; production policy uses
     # character_growth_rates above.

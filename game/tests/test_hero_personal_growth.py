@@ -12,11 +12,11 @@ def test_yun_growth_rates_are_independent_from_warlock_rates() -> None:
     policy = RolledGrowthPolicy()
     bl = policy.baseline(class_profile=warlock, hero_profile=yun)
     assert bl.class_growth_rates == {
-        "hp": 80,
+        "hp": 70,
         "atk": 35,
-        "def": 35,
-        "matk": 90,
-        "mdef": 50,
+        "def": 30,
+        "matk": 75,
+        "mdef": 55,
         "mov": 0,
     }
     assert bl.class_growth_rates["matk"] != warlock.class_growth_rates["matk"] + 20
@@ -29,11 +29,11 @@ def test_yuanying_display_and_growth_rates_are_independent() -> None:
     bl = policy.baseline(class_profile=warlock, hero_profile=yuanying)
     assert yuanying.display_cn == "鸢影"
     assert bl.class_growth_rates == {
-        "hp": 85,
-        "atk": 35,
-        "def": 40,
-        "matk": 80,
-        "mdef": 55,
+        "hp": 75,
+        "atk": 20,
+        "def": 35,
+        "matk": 65,
+        "mdef": 60,
         "mov": 0,
     }
 
@@ -44,9 +44,9 @@ def test_anna_growth_rates_are_independent_from_healer_rates() -> None:
     policy = RolledGrowthPolicy()
     bl = policy.baseline(class_profile=healer, hero_profile=anna)
     assert bl.class_growth_rates == {
-        "hp": 80,
-        "atk": 35,
-        "def": 45,
+        "hp": 75,
+        "atk": 20,
+        "def": 40,
         "matk": 50,
         "mdef": 70,
         "mov": 0,
@@ -59,9 +59,9 @@ def test_youko_growth_rates_are_independent_from_bard_rates() -> None:
     policy = RolledGrowthPolicy()
     bl = policy.baseline(class_profile=bard, hero_profile=youko)
     assert bl.class_growth_rates == {
-        "hp": 75,
-        "atk": 35,
-        "def": 35,
+        "hp": 65,
+        "atk": 20,
+        "def": 30,
         "matk": 55,
         "mdef": 65,
         "mov": 0,

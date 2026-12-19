@@ -8,12 +8,12 @@ class Sage(BaseUnitClass):
     display_en = "Sage"
     glyph = "贤"
 
-    base_hp = 54
-    base_atk = 11
-    base_def = 13
+    base_hp = 48
+    base_atk = 8
+    base_def = 10
     base_mov = 6
 
-    base_matk = 30
+    base_matk = 29
     base_mdef = 18
     attack_kind = "magic"
 
@@ -25,4 +25,4 @@ class Sage(BaseUnitClass):
     strong_against = []
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 65, 'atk': 35, 'def': 35, 'matk': 60, 'mdef': 45, 'mov': 0}
+    class_growth_rates = {'hp': 65, 'atk': 25, 'def': 25, 'matk': 65, 'mdef': 55, 'mov': 0}

@@ -86,13 +86,17 @@ def test_every_class_growth_rate_in_range() -> None:
 
 
 def test_non_mov_class_growth_rates_respect_design_floor() -> None:
-    """Production class growth must follow the v2 35% non-MOV floor."""
+    """All non-MOV stats retain positive growth (supporting hybrid skills),
+    with primary combat stats >= 15% and off-offense >= 10%."""
     for cls in list_all_classes():
-        for stat, rate in cls.class_growth_rates.items():
-            if stat == "mov":
-                continue
-            assert rate >= 35, (
-                f"{cls.type_id}.{stat} = {rate} below the 35% design floor"
+        off_stat = "atk" if cls.attack_kind == "magic" else "matk"
+        assert 10 <= cls.class_growth_rates[off_stat] <= 35, (
+            f"{cls.type_id}.{off_stat} = {cls.class_growth_rates[off_stat]} outside hybrid floor [10, 35]"
+        )
+        for stat in ("hp", "def", "mdef", "matk" if cls.attack_kind == "magic" else "atk"):
+            rate = cls.class_growth_rates[stat]
+            assert rate >= 15, (
+                f"{cls.type_id}.{stat} = {rate} below the 15% active stat floor"
             )
 
 

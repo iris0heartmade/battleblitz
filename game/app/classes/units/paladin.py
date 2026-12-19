@@ -8,13 +8,13 @@ class Paladin(BaseUnitClass):
     display_en = "Paladin"
     glyph = "圣"
 
-    base_hp = 64
-    base_atk = 28
-    base_def = 12
+    base_hp = 62
+    base_atk = 27
+    base_def = 15
     base_mov = 6
 
-    base_matk = 5
-    base_mdef = 7
+    base_matk = 4
+    base_mdef = 10
     attack_kind = "physical"
 
     default_skills = ["double_strike"]
@@ -24,4 +24,4 @@ class Paladin(BaseUnitClass):
     strong_against = ["archer"]
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 85, 'atk': 50, 'def': 40, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 85, 'atk': 55, 'def': 45, 'matk': 25, 'mdef': 25, 'mov': 0}

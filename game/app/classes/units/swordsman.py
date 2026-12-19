@@ -15,7 +15,7 @@ class Swordsman(BaseUnitClass):
 
     # Magic stats — physical unit, low magic offense/defense.
     base_matk = 4
-    base_mdef = 4
+    base_mdef = 6
     attack_kind = "physical"
 
     default_skills = []
@@ -25,4 +25,4 @@ class Swordsman(BaseUnitClass):
     strong_against = ["knight"]
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 85, 'atk': 40, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 75, 'atk': 45, 'def': 35, 'matk': 20, 'mdef': 25, 'mov': 0}

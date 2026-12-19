@@ -28,13 +28,13 @@ class Warlock(BaseUnitClass):
     display_en = "Warlock"
     glyph = "咒"
 
-    base_hp = 45
-    base_atk = 8          # low — magic damage comes from MATK
-    base_def = 10         # slightly lower than Swordsman
+    base_hp = 38
+    base_atk = 6          # low — magic damage comes from MATK
+    base_def = 7          # fragile against physical attackers
     base_mov = 5
 
     # Magic stats — magic-type attacker.
-    base_matk = 22
+    base_matk = 21
     base_mdef = 12
     attack_kind = "magic"
 
@@ -46,4 +46,4 @@ class Warlock(BaseUnitClass):
     strong_against = []     # natural counter via stats
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 60, 'atk': 35, 'def': 35, 'matk': 55, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 55, 'atk': 20, 'def': 20, 'matk': 60, 'mdef': 45, 'mov': 0}

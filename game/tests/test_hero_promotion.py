@@ -35,9 +35,9 @@ def test_promote_hero_applies_bonus_and_resets_level():
     assert promoted.level == 1
     assert promoted.exp == 0
     assert promoted.promoted is True
-    assert promoted.base_stats["hp"] == 54
-    assert promoted.base_stats["matk"] == 31
-    assert promoted.base_stats["mdef"] == 16
+    assert promoted.base_stats["hp"] == 49
+    assert promoted.base_stats["matk"] == 28
+    assert promoted.base_stats["mdef"] == 17
     assert promoted.base_stats["mov"] == 5
     # 2026-08-10 平衡: sage 转职删了 mov +1 / mp +2,yun 继承 mov=5 → 转职后 mp 也 = 5
     # (MOV/MP 合并后 mp == mov)

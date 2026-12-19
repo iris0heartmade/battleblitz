@@ -8,13 +8,13 @@ class BladeMaster(BaseUnitClass):
     display_en = "Blade Master"
     glyph = "圣"
 
-    base_hp = 54
-    base_atk = 25
+    base_hp = 56
+    base_atk = 26
     base_def = 15
     base_mov = 6
 
-    base_matk = 6
-    base_mdef = 8
+    base_matk = 4
+    base_mdef = 10
     attack_kind = "physical"
 
     default_skills = ["double_strike"]
@@ -24,4 +24,4 @@ class BladeMaster(BaseUnitClass):
     strong_against = ["knight"]
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 80, 'atk': 50, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 80, 'atk': 55, 'def': 40, 'matk': 25, 'mdef': 30, 'mov': 0}

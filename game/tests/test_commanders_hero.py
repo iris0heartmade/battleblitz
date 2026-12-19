@@ -43,11 +43,11 @@ def test_yuanying_compiled_profile_includes_silence_metadata():
     assert yuanying.power_threshold == 16
 
     # stat overrides(基于 warlock base)
-    assert yuanying.hp_override == 48
-    assert yuanying.atk_override == 9
-    assert yuanying.def_override == 11
-    assert yuanying.matk_override == 28
-    assert yuanying.mdef_override == 14
+    assert yuanying.hp_override == 46
+    assert yuanying.atk_override is None
+    assert yuanying.def_override == 10
+    assert yuanying.matk_override == 23
+    assert yuanying.mdef_override == 15
 
     # 资产路径
     assert yuanying.sprite_path == "yuanying.png"

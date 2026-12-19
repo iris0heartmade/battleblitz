@@ -37,10 +37,10 @@ def test_lin_yilan_is_registered_as_terrain_tactician():
     assert yilan.hero_id == "lin_yilan"
     assert yilan.display_cn == "林依澜"
     assert yilan.base_class_id == "bard"
-    assert yilan.hp_override == 44
-    assert yilan.atk_override == 8
+    assert yilan.hp_override == 42
+    assert yilan.atk_override is None
     assert yilan.def_override == 10
-    assert yilan.matk_override == 6
+    assert yilan.matk_override == 10
     assert yilan.mdef_override == 16
     assert yilan.mov_override == 5
     assert yilan.sprite_path == "lin_yilan.png"
@@ -49,7 +49,7 @@ def test_lin_yilan_is_registered_as_terrain_tactician():
     assert yilan.active_skills == ("sing",)
     assert yilan.passive_skills == ("terrain_tactician",)
     assert yilan.character_growth_rates == {
-        "hp": 75,
+        "hp": 70,
         "atk": 35,
         "def": 45,
         "matk": 35,
@@ -65,11 +65,11 @@ def test_baiyu_is_registered_as_high_attack_sage():
     assert baiyu.hero_id == "baiyu"
     assert baiyu.display_cn == "白予"
     assert baiyu.base_class_id == "sage"
-    assert baiyu.hp_override == 50
-    assert baiyu.atk_override == 9
-    assert baiyu.def_override == 9
+    assert baiyu.hp_override == 52
+    assert baiyu.atk_override == 10
+    assert baiyu.def_override == 12
     assert baiyu.matk_override == 36
-    assert baiyu.mdef_override == 20
+    assert baiyu.mdef_override == 22
     assert baiyu.mov_override == 5
     assert baiyu.sprite_path == "baiyu.png"
     assert baiyu.portrait_path == "portrait_baiyu.png"
@@ -77,8 +77,8 @@ def test_baiyu_is_registered_as_high_attack_sage():
     assert baiyu.active_skills == ("arcane_strike",)
     assert baiyu.passive_skills == ()
     assert baiyu.character_growth_rates == {
-        "hp": 65,
-        "atk": 35,
+        "hp": 75,
+        "atk": 25,
         "def": 35,
         "matk": 100,
         "mdef": 75,

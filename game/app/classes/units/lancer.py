@@ -14,15 +14,15 @@ class Lancer(BaseUnitClass):
     display_en = "Lancer"
     glyph = "枪"
 
-    # 数值 — FE8 L10 1:1(Cavalier F L10 expected)
-    base_hp = 27
-    base_atk = 8
-    base_def = 7
+    # Rebalanced to the 45-50 HP tier-1 scale (frontline anti-cavalry spearman)
+    base_hp = 46
+    base_atk = 17
+    base_def = 14
     base_mov = 6
 
     # Magic stats — physical unit, modest magic defense
     base_matk = 4
-    base_mdef = 5
+    base_mdef = 6
 
     default_skills = []
     attack_range = 1
@@ -34,4 +34,4 @@ class Lancer(BaseUnitClass):
     strong_against = ["knight"]  # 枪克重装
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 70, 'atk': 40, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 75, 'atk': 40, 'def': 45, 'matk': 20, 'mdef': 25, 'mov': 0}

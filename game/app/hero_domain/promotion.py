@@ -6,7 +6,7 @@ from typing import Callable
 from app.hero_domain.state import HeroCampaignState
 from app.hero_domain.templates import HeroClassTemplate
 
-HERO_PROMOTION_LEVEL = 20
+HERO_PROMOTION_LEVEL = 10
 
 
 class HeroPromotionError(ValueError):

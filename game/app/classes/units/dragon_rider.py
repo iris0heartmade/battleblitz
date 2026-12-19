@@ -12,14 +12,14 @@ class DragonRider(BaseUnitClass):
     display_en = "Dragon Rider"
     glyph = "龙"
 
-    # Kept below promoted cavalry bodies; flying terrain access is the hook.
-    base_hp = 42
-    base_atk = 15
-    base_def = 7
+    # Heavy physical flier: strong HP/ATK/DEF, vulnerable to magic.
+    base_hp = 48
+    base_atk = 19
+    base_def = 13
     base_mov = 5
 
-    base_matk = 3
-    base_mdef = 6
+    base_matk = 4
+    base_mdef = 5
     attack_kind = "physical"
 
     default_skills = ["double_strike"]
@@ -37,4 +37,4 @@ class DragonRider(BaseUnitClass):
     }
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 80, 'atk': 45, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 80, 'atk': 50, 'def': 45, 'matk': 15, 'mdef': 15, 'mov': 0}

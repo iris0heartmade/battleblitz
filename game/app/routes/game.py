@@ -305,15 +305,21 @@ def _apply_hero_overrides(
                 hero.base_class_id,
             )
             candidate.unit_type = hero.base_class_id
-            candidate.hp = hero_base.base_hp
-            candidate.max_hp = hero_base.base_hp
-            candidate.atk = hero_base.base_atk
-            candidate.def_ = hero_base.base_def
-            candidate.matk = hero_base.base_matk
-            candidate.mdef = hero_base.base_mdef
-            candidate.mov = hero_base.base_mov
-            candidate.mp = hero_base.base_mov
             candidate.skills = list(hero_base.default_skills)
+
+        # Always reset stats to the base class L1 values BEFORE applying hero
+        # overrides and hero growth.  Without this reset, when the map's
+        # initial unit already matches hero.base_class_id at start_level > 1,
+        # any field with override=None would retain the pre-grown generic
+        # stat and get rolled a second time below (double growth bug).
+        candidate.hp = hero_base.base_hp
+        candidate.max_hp = hero_base.base_hp
+        candidate.atk = hero_base.base_atk
+        candidate.def_ = hero_base.base_def
+        candidate.matk = hero_base.base_matk
+        candidate.mdef = hero_base.base_mdef
+        candidate.mov = hero_base.base_mov
+        candidate.mp = hero_base.base_mov
 
         # Stat overrides — None means inherit from base class.  The
         # base-class values were already written (either by the map

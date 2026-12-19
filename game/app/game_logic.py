@@ -26,7 +26,7 @@ from app.config import (
     CASTLE_FLOOR, CASTLE_STAIRS, CASTLE_THRONE, CASTLE_VAULT, CASTLE_WALL,
     CLAIM_TURNS_REQUIRED, COUNTER_DAMAGE_MULT, COUNTER_IMMUNE_SKILLS,
     CRIT_MULTIPLIER, CRIT_PER_LEVEL,
-    EXP_PER_ASSIST, EXP_PER_KILL, EXP_TO_LEVEL,
+    EXP_PER_ASSIST, EXP_PER_HIT, EXP_PER_KILL, EXP_TO_LEVEL,
     LEVEL_UP_BONUS_POINTS, LEVEL_UP_STAT_BONUS, MAP_STYLES, MAP_SIZE,
     MAX_LEVEL, MORALE_ATK_PER_STAR, MORALE_DEF_PER_STAR, MORALE_MAX,
     SKILL_DOUBLE_STRIKE, STYLE_CASTLE_INTERNAL, STYLE_COMPACT_OUTER,
@@ -501,14 +501,37 @@ class LevelUpResult:
     new_level: int
     stat_bonus_applied: float
     bonus_points: int
+    stat_delta: Dict[str, int] = field(default_factory=dict)
 
 
-def level_up_if_ready(unit: Unit) -> Optional[LevelUpResult]:
+def _resolve_levelup_baseline(unit: Unit):
+    """Build a RolledGrowthPolicy ClassBaseline for an in-battle unit."""
+    from app.classes.heroes import get_or_none as _get_hero_or_none
+    from app.progression.policies import RolledGrowthPolicy
+
+    unit_type = getattr(unit, "unit_type", None) or "swordsman"
+    class_profile = _get_unit_or_none(unit_type) or _get_unit("swordsman")
+    hero_id = getattr(unit, "hero_id", None)
+    hero_profile = _get_hero_or_none(hero_id) if hero_id else None
+    policy = RolledGrowthPolicy()
+    baseline = policy.baseline(class_profile=class_profile, hero_profile=hero_profile)
+    return policy, baseline
+
+
+def level_up_if_ready(
+    unit: Unit,
+    *,
+    rng: Optional[random.Random] = None,
+) -> Optional[LevelUpResult]:
     """Auto-level when EXP crosses `EXP_TO_LEVEL` (single level per call).
 
-    Each level grows HP plus the class's combat lane. Physical classes grow
-    ATK/DEF strongly and MATK/MDEF weakly; magic classes grow MATK/MDEF
-    strongly and ATK/DEF weakly. MOV does not scale.
+    Unified with :class:`app.progression.policies.RolledGrowthPolicy`:
+    each level-up rolls per-stat growth using the unit's class growth rates
+    (or the hero's independent ``character_growth_rates``) and clamps every
+    stat to ``STAT_CAPS``.  For heroes carrying ``campaign_base_stats``,
+    growth is rolled on naked campaign stats and only the resulting delta is
+    applied to the combat Unit so equipment bonuses never bake into permanent
+    progression.
     """
     if unit.level >= MAX_LEVEL:
         unit.exp = 0
@@ -518,73 +541,67 @@ def level_up_if_ready(unit: Unit) -> Optional[LevelUpResult]:
 
     unit.exp -= EXP_TO_LEVEL
     unit.level += 1
-    factor = 1.0 + LEVEL_UP_STAT_BONUS  # 1.05
-    attack_kind = _attack_kind_of(unit)
 
-    def strong_growth(base: int) -> int:
-        return int(round(base * factor)) + 1
+    policy, baseline = _resolve_levelup_baseline(unit)
+    if rng is None:
+        seed = getattr(unit, "growth_seed", 0) or 0
+        uid = getattr(unit, "id", 0) or 0
+        rng = random.Random(f"lvlup:{seed}:{uid}:{unit.level}")
 
-    def weak_growth(base: int) -> int:
-        return base + 1
-
-    campaign_base = dict(unit.campaign_base_stats or {})
+    campaign_base = dict(getattr(unit, "campaign_base_stats", None) or {})
     if campaign_base:
-        # Hero battle Units hold naked campaign stats separately from their
-        # effective equipment-modified values.  Level the naked values, then
-        # apply only their delta to combat values so equipment stays a
-        # temporary modifier instead of becoming permanent progression.
-        old_base_hp = int(campaign_base.get("hp", unit.max_hp))
-        old_base_atk = int(campaign_base.get("atk", unit.atk))
-        old_base_def = int(campaign_base.get("def", unit.def_))
-        old_base_matk = int(campaign_base.get("matk", unit.matk))
-        old_base_mdef = int(campaign_base.get("mdef", unit.mdef))
-        campaign_base["hp"] = int(round(old_base_hp * factor))
-        if attack_kind == "magic":
-            campaign_base["atk"] = weak_growth(old_base_atk)
-            campaign_base["matk"] = strong_growth(old_base_matk)
-            campaign_base["mdef"] = strong_growth(old_base_mdef)
-            campaign_base["def"] = weak_growth(old_base_def)
-        else:
-            campaign_base["atk"] = strong_growth(old_base_atk)
-            campaign_base["def"] = strong_growth(old_base_def)
-            campaign_base["matk"] = weak_growth(old_base_matk)
-            campaign_base["mdef"] = weak_growth(old_base_mdef)
-        unit.max_hp += campaign_base["hp"] - old_base_hp
-        unit.hp = min(unit.max_hp, unit.hp + campaign_base["hp"] - old_base_hp)
-        unit.atk += campaign_base["atk"] - old_base_atk
-        unit.def_ += campaign_base["def"] - old_base_def
-        unit.matk += campaign_base["matk"] - old_base_matk
-        unit.mdef += campaign_base["mdef"] - old_base_mdef
+        before = {
+            "hp": int(campaign_base.get("hp", unit.max_hp)),
+            "atk": int(campaign_base.get("atk", unit.atk)),
+            "def": int(campaign_base.get("def", unit.def_)),
+            "matk": int(campaign_base.get("matk", unit.matk)),
+            "mdef": int(campaign_base.get("mdef", unit.mdef)),
+            "mov": int(campaign_base.get("mov", getattr(unit, "mov", baseline.base_stats["mov"]))),
+        }
+        after = policy.roll_level_up(current_stats=before, baseline_=baseline, rng=rng)
+        delta = {k: int(after[k]) - int(before[k]) for k in before}
+
+        campaign_base["hp"] = int(after["hp"])
+        campaign_base["atk"] = int(after["atk"])
+        campaign_base["def"] = int(after["def"])
+        campaign_base["matk"] = int(after["matk"])
+        campaign_base["mdef"] = int(after["mdef"])
+        campaign_base["mov"] = int(after["mov"])
         unit.campaign_base_stats = campaign_base
+
+        unit.max_hp += delta["hp"]
+        unit.hp = min(unit.max_hp, unit.hp + delta["hp"])
+        unit.atk += delta["atk"]
+        unit.def_ += delta["def"]
+        unit.matk += delta["matk"]
+        unit.mdef += delta["mdef"]
     else:
-        # Non-heroes and battles created before the snapshot migration retain
-        # the effective-stat behaviour, now split by class combat lane.
-        old_atk = unit.atk
-        old_def = unit.def_
-        old_matk = unit.matk
-        old_mdef = unit.mdef
-        new_max_hp = int(round(unit.max_hp * factor))
-        hp_gain = new_max_hp - unit.max_hp
-        unit.max_hp = new_max_hp
-        unit.hp = min(unit.max_hp, unit.hp + hp_gain)
-        if attack_kind == "magic":
-            unit.atk = weak_growth(old_atk)
-            unit.matk = strong_growth(old_matk)
-            unit.def_ = weak_growth(old_def)
-            unit.mdef = strong_growth(old_mdef)
-        else:
-            unit.atk = strong_growth(old_atk)
-            unit.matk = weak_growth(old_matk)
-            unit.def_ = strong_growth(old_def)
-            unit.mdef = weak_growth(old_mdef)
+        before = {
+            "hp": int(unit.max_hp),
+            "atk": int(unit.atk),
+            "def": int(unit.def_),
+            "matk": int(unit.matk),
+            "mdef": int(unit.mdef),
+            "mov": int(getattr(unit, "mov", baseline.base_stats["mov"])),
+        }
+        after = policy.roll_level_up(current_stats=before, baseline_=baseline, rng=rng)
+        delta = {k: int(after[k]) - int(before[k]) for k in before}
+
+        unit.max_hp = int(after["hp"])
+        unit.hp = min(unit.max_hp, unit.hp + delta["hp"])
+        unit.atk = int(after["atk"])
+        unit.def_ = int(after["def"])
+        unit.matk = int(after["matk"])
+        unit.mdef = int(after["mdef"])
 
     if unit.level >= MAX_LEVEL:
         unit.exp = 0
 
     return LevelUpResult(
         new_level=unit.level,
-        stat_bonus_applied=factor,
+        stat_bonus_applied=1.0 + LEVEL_UP_STAT_BONUS,
         bonus_points=LEVEL_UP_BONUS_POINTS,
+        stat_delta=delta,
     )
 
 
@@ -608,7 +625,7 @@ def award_exp(unit: Unit, kind: str, player: Player | None = None) -> Optional[L
     elif kind == "assist":
         unit.exp += EXP_PER_ASSIST
     elif kind == "hit":
-        unit.exp += max(1, EXP_PER_ASSIST // 2)
+        unit.exp += EXP_PER_HIT
     else:
         raise ValueError(f"unknown exp kind: {kind!r}")
     return level_up_if_ready(unit)

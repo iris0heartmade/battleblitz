@@ -9,12 +9,12 @@ class Saint(BaseUnitClass):
     glyph = "圣"
 
     base_hp = 48
-    base_atk = 7
-    base_def = 12
+    base_atk = 6
+    base_def = 11
     base_mov = 6
 
-    base_matk = 16
-    base_mdef = 18
+    base_matk = 20
+    base_mdef = 20
     attack_kind = "magic"
 
     default_skills = ["heal"]
@@ -25,4 +25,4 @@ class Saint(BaseUnitClass):
     strong_against = []
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 70, 'atk': 35, 'def': 35, 'matk': 35, 'mdef': 50, 'mov': 0}
+    class_growth_rates = {'hp': 70, 'atk': 20, 'def': 30, 'matk': 50, 'mdef': 65, 'mov': 0}

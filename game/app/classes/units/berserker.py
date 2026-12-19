@@ -13,15 +13,15 @@ class Berserker(BaseUnitClass):
     display_en = "Berserker"
     glyph = "狂"
 
-    # 数值 — FE8 L10 1:1(Berserker L10 expected)
-    base_hp = 48
-    base_atk = 28
-    base_def = 8
+    # Rebalanced T2 glass-cannon bruiser (promoted Warrior)
+    base_hp = 60
+    base_atk = 30
+    base_def = 10
     base_mov = 5
 
-    # Magic stats — physical, low magic vuln
+    # Magic stats — physical, low magic resistance
     base_matk = 4
-    base_mdef = 5
+    base_mdef = 6
 
     default_skills = []
     attack_range = 1
@@ -33,4 +33,4 @@ class Berserker(BaseUnitClass):
     strong_against = []
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 90, 'atk': 65, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 90, 'atk': 65, 'def': 30, 'matk': 15, 'mdef': 20, 'mov': 0}

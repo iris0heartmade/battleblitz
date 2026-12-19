@@ -125,6 +125,7 @@ def test_baseline_clamps_modifier_sum_to_100() -> None:
     from app.progression.policies import _resolve_effective_growth_rates
 
     sw = get("swordsman")
+    original_atk_rate = sw.class_growth_rates["atk"]
     # Bump swordsman's atk rate to 70, then a +30 personal modifier
     # pushes it to the 100 ceiling.
     sw.class_growth_rates["atk"] = 70
@@ -137,7 +138,7 @@ def test_baseline_clamps_modifier_sum_to_100() -> None:
         assert eff["atk"] == 100
     finally:
         # restore — don't pollute the registry for other tests
-        sw.class_growth_rates["atk"] = 45
+        sw.class_growth_rates["atk"] = original_atk_rate
 
 
 def test_baseline_modifier_can_be_negative() -> None:
@@ -185,7 +186,7 @@ def test_stat_caps_keys_match_stat_keys() -> None:
 
 def test_promotion_bonus_for_known_tier1_class() -> None:
     bonus = promotion_bonus_for("swordsman")
-    assert bonus == {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 0}
+    assert bonus == {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0}
 
 
 def test_promotion_bonus_for_tier2_returns_zero() -> None:

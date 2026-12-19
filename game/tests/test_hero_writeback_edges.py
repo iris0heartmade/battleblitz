@@ -73,40 +73,47 @@ async def _finish_battle(SessionLocal, game_id):
 
 
 def test_level_up_scales_hero_snapshot_not_equipment_bonus():
-    """Level growth must use naked stats, preserving the equipment delta."""
+    """Level growth must roll on naked stats and apply only the delta to combat stats."""
+    import random
     from types import SimpleNamespace
 
     from app.config import EXP_TO_LEVEL
     from app.game_logic import level_up_if_ready
 
     unit = SimpleNamespace(
+        unit_type="swordsman",
         level=1,
         exp=EXP_TO_LEVEL,
         # Effective battle values: ruby ring already added HP +3.
-        hp=53,
-        max_hp=53,
-        atk=20,
-        def_=11,
-        matk=27,
-        mdef=12,
+        hp=48,
+        max_hp=48,
+        atk=18,
+        def_=12,
+        matk=4,
+        mdef=6,
         campaign_base_stats={
-            "hp": 50, "atk": 20, "def": 11,
-            "matk": 27, "mdef": 12, "mov": 4, "mp": 8,
+            "hp": 45, "atk": 18, "def": 12,
+            "matk": 4, "mdef": 6, "mov": 5, "mp": 5,
         },
     )
 
-    result = level_up_if_ready(unit)
+    result = level_up_if_ready(unit, rng=random.Random(42))
 
     assert result is not None
-    assert unit.campaign_base_stats["hp"] == 52
-    assert unit.max_hp == 55
-    assert unit.hp == 55
-    assert unit.campaign_base_stats["atk"] == 22
-    assert unit.atk == 22
+    hp_delta = result.stat_delta["hp"]
+    atk_delta = result.stat_delta["atk"]
+    assert unit.campaign_base_stats["hp"] == 45 + hp_delta
+    assert unit.max_hp == 48 + hp_delta
+    assert unit.hp == 48 + hp_delta
+    assert unit.campaign_base_stats["atk"] == 18 + atk_delta
+    assert unit.atk == 18 + atk_delta
+    # Equipment bonus (+3 HP) remains separated from campaign_base_stats.
+    assert unit.max_hp - unit.campaign_base_stats["hp"] == 3
 
 
-def test_magic_hero_level_up_grows_magic_lane_and_weak_physical_side():
-    """Magic classes grow MATK/MDEF strongly while ATK/DEF grow as weak side."""
+def test_magic_hero_level_up_grows_magic_lane_and_retains_hybrid_atk():
+    """Magic heroes follow RolledGrowthPolicy: strong MATK/MDEF growth while retaining hybrid ATK potential."""
+    import random
     from types import SimpleNamespace
 
     from app.config import EXP_TO_LEVEL
@@ -114,36 +121,36 @@ def test_magic_hero_level_up_grows_magic_lane_and_weak_physical_side():
 
     unit = SimpleNamespace(
         unit_type="warlock",
+        hero_id="yun",
         level=1,
         exp=EXP_TO_LEVEL,
-        hp=53,
-        max_hp=53,
-        atk=20,
-        def_=11,
-        matk=27,
-        mdef=12,
+        hp=47,
+        max_hp=47,
+        atk=10,
+        def_=9,
+        matk=24,
+        mdef=13,
         campaign_base_stats={
-            "hp": 50, "atk": 20, "def": 11,
-            "matk": 27, "mdef": 12, "mov": 4, "mp": 8,
+            "hp": 44, "atk": 10, "def": 9,
+            "matk": 24, "mdef": 13, "mov": 5, "mp": 5,
         },
     )
 
-    result = level_up_if_ready(unit)
-
-    assert result is not None
-    assert unit.campaign_base_stats["hp"] == 52
-    assert unit.campaign_base_stats["atk"] == 21
-    assert unit.campaign_base_stats["def"] == 12
-    assert unit.campaign_base_stats["matk"] == 29
-    assert unit.campaign_base_stats["mdef"] == 14
-    assert unit.atk == 21
-    assert unit.def_ == 12
-    assert unit.matk == 29
-    assert unit.mdef == 14
+    # Across 10 level-ups, MATK/MDEF grow strongly and hybrid ATK can also grow.
+    rng = random.Random(7)
+    for _ in range(10):
+        unit.exp = EXP_TO_LEVEL
+        res = level_up_if_ready(unit, rng=rng)
+        assert res is not None
+    assert unit.campaign_base_stats["matk"] - 24 > unit.campaign_base_stats["atk"] - 10
+    assert unit.campaign_base_stats["mdef"] > 13
+    assert unit.campaign_base_stats["hp"] > 44
+    assert unit.max_hp - unit.campaign_base_stats["hp"] == 3
 
 
-def test_physical_hero_level_up_grows_physical_lane_and_weak_magic_side():
-    """Physical classes grow ATK/DEF strongly while MATK/MDEF grow as weak side."""
+def test_physical_hero_level_up_grows_physical_lane_and_retains_hybrid_matk():
+    """Physical classes follow RolledGrowthPolicy: strong ATK/DEF growth while retaining hybrid MATK potential."""
+    import random
     from types import SimpleNamespace
 
     from app.config import EXP_TO_LEVEL
@@ -158,23 +165,21 @@ def test_physical_hero_level_up_grows_physical_lane_and_weak_magic_side():
         atk=18,
         def_=12,
         matk=4,
-        mdef=4,
+        mdef=6,
         campaign_base_stats={
             "hp": 45, "atk": 18, "def": 12,
-            "matk": 4, "mdef": 4, "mov": 3, "mp": 5,
+            "matk": 4, "mdef": 6, "mov": 5, "mp": 5,
         },
     )
 
-    result = level_up_if_ready(unit)
-
-    assert result is not None
-    assert unit.campaign_base_stats["hp"] == 47
-    assert unit.campaign_base_stats["atk"] == 20
-    assert unit.campaign_base_stats["def"] == 14
-    assert unit.campaign_base_stats["matk"] == 5
-    assert unit.campaign_base_stats["mdef"] == 5
-    assert unit.matk == 5
-    assert unit.mdef == 5
+    rng = random.Random(7)
+    for _ in range(10):
+        unit.exp = EXP_TO_LEVEL
+        res = level_up_if_ready(unit, rng=rng)
+        assert res is not None
+    assert unit.campaign_base_stats["atk"] - 18 >= unit.campaign_base_stats["matk"] - 4
+    assert unit.campaign_base_stats["def"] > 12
+    assert unit.campaign_base_stats["hp"] > 45
 
 
 def test_battle_level_cap_is_20_and_exp_award_levels_immediately():
@@ -188,18 +193,20 @@ def test_battle_level_cap_is_20_and_exp_award_levels_immediately():
 
     unit = SimpleNamespace(
         unit_type="warlock",
+        hero_id="yun",
         level=19,
         exp=EXP_TO_LEVEL - EXP_PER_KILL,
-        hp=53,
-        max_hp=53,
-        atk=20,
-        def_=11,
-        matk=27,
-        mdef=12,
+        hp=47,
+        max_hp=47,
+        atk=10,
+        def_=9,
+        matk=24,
+        mdef=13,
         morale=0,
+        growth_seed=42,
         campaign_base_stats={
-            "hp": 50, "atk": 20, "def": 11,
-            "matk": 27, "mdef": 12, "mov": 4, "mp": 8,
+            "hp": 44, "atk": 10, "def": 9,
+            "matk": 24, "mdef": 13, "mov": 5, "mp": 5,
         },
     )
 
@@ -210,9 +217,10 @@ def test_battle_level_cap_is_20_and_exp_award_levels_immediately():
     assert unit.level == 20
     assert unit.exp == 0
     assert unit.morale == 1
-    assert unit.campaign_base_stats["matk"] == 29
-    assert unit.campaign_base_stats["mdef"] == 14
-    assert unit.campaign_base_stats["def"] == 12
+    assert unit.campaign_base_stats["atk"] == 10 + result.stat_delta["atk"]
+    assert unit.campaign_base_stats["matk"] == 24 + result.stat_delta["matk"]
+    assert unit.campaign_base_stats["mdef"] == 13 + result.stat_delta["mdef"]
+    assert unit.campaign_base_stats["hp"] == 44 + result.stat_delta["hp"]
 
 
 def test_battle_exp_is_discarded_at_level_cap():
@@ -415,10 +423,10 @@ class TestEquipmentSlot:
                 select(Unit).where(Unit.player_id == human.id, Unit.hero_id == "yun")
             )).scalar_one()
             # Yun's default ruby ring gives HP +3.  The Unit must carry the
-            # effective 53 HP while its settlement snapshot remains 50.
-            assert yun.max_hp == 53
-            assert yun.campaign_base_stats["hp"] == 50
-            assert profile.hero_campaign_states["yun"]["base_stats"]["hp"] == 50
+            # effective 47 HP while its settlement snapshot remains 44.
+            assert yun.max_hp == 47
+            assert yun.campaign_base_stats["hp"] == 44
+            assert profile.hero_campaign_states["yun"]["base_stats"]["hp"] == 44
             game = await s.get(Game, game_id)
             game.status = "finished"
             await s.commit()
@@ -434,9 +442,9 @@ class TestEquipmentSlot:
                 select(PlayerProfile).where(PlayerProfile.user_name == "alice")
             )).scalar_one()
             saved = profile.hero_campaign_states["yun"]
-            assert saved["base_stats"]["hp"] == 50
-            assert saved["base_stats"]["matk"] == 27
-            assert saved["base_stats"]["mdef"] == 12
+            assert saved["base_stats"]["hp"] == 44
+            assert saved["base_stats"]["matk"] == 24
+            assert saved["base_stats"]["mdef"] == 13
 
     async def test_advance_does_not_overwrite_long_term_equipment(
         self, wb_client,

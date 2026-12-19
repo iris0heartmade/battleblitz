@@ -8,14 +8,14 @@ class Archer(BaseUnitClass):
     display_en = "Archer"
     glyph = "弓"
 
-    base_hp = 35
-    base_atk = 18
-    base_def = 6
+    base_hp = 36
+    base_atk = 19
+    base_def = 7
     base_mov = 3
 
     # Magic stats — physical unit, low magic offense/defense.
     base_matk = 4
-    base_mdef = 4
+    base_mdef = 6
     attack_kind = "physical"
 
     default_skills = ["snipe"]
@@ -30,4 +30,4 @@ class Archer(BaseUnitClass):
     strong_against = []   # reserved for future matchup against Warlock
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 65, 'atk': 45, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 60, 'atk': 50, 'def': 25, 'matk': 15, 'mdef': 30, 'mov': 0}

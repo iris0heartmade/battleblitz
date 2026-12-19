@@ -7,11 +7,12 @@ class Baiyu(BaseHero):
     display_cn = "白予"
     base_class_id = "sage"
 
-    hp_override = 50
-    atk_override = 9
-    def_override = 9
+    # Apex magic hero (strongest mage in the game): premier MATK base and 100% MATK growth.
+    hp_override = 52
+    atk_override = 10
+    def_override = 12
     matk_override = 36
-    mdef_override = 20
+    mdef_override = 22
     mov_override = 5
 
     sprite_path = "baiyu.png"
@@ -24,8 +25,8 @@ class Baiyu(BaseHero):
     dialogue_name = "白予"
 
     character_growth_rates = {
-        "hp": 65,
-        "atk": 35,
+        "hp": 75,
+        "atk": 25,
         "def": 35,
         "matk": 100,
         "mdef": 75,

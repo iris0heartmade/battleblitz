@@ -7,10 +7,10 @@ class LinYilan(BaseHero):
     display_cn = "林依澜"
     base_class_id = "bard"
 
-    hp_override = 44
-    atk_override = 8
+    hp_override = 42
+    atk_override = None
     def_override = 10
-    matk_override = 6
+    matk_override = 10
     mdef_override = 16
     mov_override = 5
 
@@ -24,7 +24,7 @@ class LinYilan(BaseHero):
     dialogue_name = "林依澜"
 
     character_growth_rates = {
-        "hp": 75,
+        "hp": 70,
         "atk": 35,
         "def": 45,
         "matk": 35,

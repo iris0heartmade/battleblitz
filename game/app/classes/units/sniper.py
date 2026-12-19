@@ -8,13 +8,13 @@ class Sniper(BaseUnitClass):
     display_en = "Sniper"
     glyph = "狙"
 
-    base_hp = 44
-    base_atk = 26
+    base_hp = 46
+    base_atk = 27
     base_def = 10
     base_mov = 4
 
-    base_matk = 5
-    base_mdef = 7
+    base_matk = 4
+    base_mdef = 10
     attack_kind = "physical"
 
     default_skills = ["snipe"]
@@ -26,4 +26,4 @@ class Sniper(BaseUnitClass):
     strong_against = ["warlock"]
 
     # Per-stat growth rates (%).  See app.progression.policies.RolledGrowthPolicy.
-    class_growth_rates = {'hp': 70, 'atk': 60, 'def': 35, 'matk': 35, 'mdef': 35, 'mov': 0}
+    class_growth_rates = {'hp': 65, 'atk': 60, 'def': 30, 'matk': 20, 'mdef': 35, 'mov': 0}

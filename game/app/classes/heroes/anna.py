@@ -29,10 +29,10 @@ class Anna(BaseHero):
     display_cn = "安娜"
     base_class_id = "healer"
 
-    hp_override = 46
+    hp_override = 44
     def_override = 10
-    matk_override = 12
-    mdef_override = 14
+    matk_override = 14
+    mdef_override = 16
     mov_override = 5
 
     sprite_path = "anna.png"
@@ -51,7 +51,7 @@ class Anna(BaseHero):
     # Independent character growth rates. Heroes do not inherit class
     # growth rates; this table is the growth source of truth.
     character_growth_rates = {
-        'hp': 80, 'atk': 35, 'def': 45, 'matk': 50, 'mdef': 70, 'mov': 0,
+        'hp': 75, 'atk': 20, 'def': 40, 'matk': 50, 'mdef': 70, 'mov': 0,
     }
     # Legacy fallback kept for old fixtures; production policy uses
     # character_growth_rates above.

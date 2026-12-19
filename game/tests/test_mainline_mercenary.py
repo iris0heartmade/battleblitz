@@ -227,7 +227,7 @@ async def test_mainline_spawn_applies_allocation_only_to_generic_units(merc_clie
         generic_swordsman = next(unit for unit in units if unit.hero_id is None and unit.unit_type == "swordsman")
         hero_warlock = next(unit for unit in units if unit.hero_id == "yun")
         assert generic_swordsman.atk == 20  # base 18 + allocated 2
-        assert hero_warlock.atk == 20  # hero data, not a swordsman allocation
+        assert hero_warlock.atk == 10  # hero data, not a swordsman allocation
         assert game.battle_config["mercenary"]["unit_type_upgrades"] == {
             "swordsman": {"atk": 2},
         }

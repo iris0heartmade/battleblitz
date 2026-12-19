@@ -91,18 +91,17 @@ TIER2_TYPE_IDS: frozenset[str] = frozenset({
 })
 
 #: Flat additive bonus applied ONCE at the moment of promote().
-#: Keyed by the tier-1 type_id; value is the bonus per stat.  See
-#: spec §7.3.  Tier-2 classes that have no entry (dragon_rider,
-#: falcon_knight, bard) have no promotion bonus; this is intentional
-#: — those classes have no current t2 replacement in the registry.
+#: Keyed by the tier-1 type_id; value is the bonus per stat.
+#: Aligned with hero_domain.legacy_bridge._HERO_CLASS_SPECS (no MOV bonus;
+#: MOV is capped independently per 2026-08-10 balance rules).
 PROMOTION_BONUSES: Mapping[str, Mapping[str, int]] = {
-    "swordsman":     {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 0},
-    "archer":        {"hp": 3, "atk": 2, "def": 1, "matk": 0, "mdef": 3, "mov": 0},
-    "lancer":        {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 1},
-    "knight":        {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 1},
-    "warlock":       {"hp": 2, "atk": 0, "def": 2, "matk": 3, "mdef": 4, "mov": 0},
-    "healer":        {"hp": 2, "atk": 0, "def": 2, "matk": 2, "mdef": 4, "mov": 0},
-    "warrior":       {"hp": 4, "atk": 3, "def": 1, "matk": 0, "mdef": 2, "mov": 0},
+    "swordsman":     {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0},
+    "archer":        {"hp": 5, "atk": 4, "def": 2, "matk": 0, "mdef": 2, "mov": 0},
+    "lancer":        {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0},
+    "knight":        {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0},
+    "warlock":       {"hp": 5, "atk": 0, "def": 2, "matk": 4, "mdef": 4, "mov": 0},
+    "healer":        {"hp": 5, "atk": 0, "def": 2, "matk": 4, "mdef": 4, "mov": 0},
+    "warrior":       {"hp": 7, "atk": 5, "def": 2, "matk": 0, "mdef": 1, "mov": 0},
     # dragon_rider, falcon_knight, bard → no t2 currently, no bonus.
 }
 
@@ -185,25 +184,28 @@ def resolve_effective_base(
     class_profile: UnitClassProfile,
     hero_profile: Optional[HeroProfile] = None,
 ) -> Dict[str, int]:
-    """L1 stat map for a class.
+    """L1 stat map for a class or hero.
 
-    Per spec §3 / §5: hero identity no longer changes the class base
-    here. Named heroes use their own ``character_growth_rates`` for the
-    L1-L20 trajectory; runtime spawn paths still apply explicit
-    ``*_override`` values where a hero template declares bespoke L1 stats.
-
-    Note: ``mp`` is no longer in the stat block — see spec §9
-    (MOV/MP merge).  Runtime ``unit.mov`` and ``unit.mp`` continue
-    to be distinct concepts (max vs remaining), but the source-of-truth
-    is a single ``base_mov`` per class.
+    Applies explicit hero ``*_override`` values on top of the base class so
+    that charts, simulations, and runtime spawns all share the same L1 source
+    of truth.
     """
+    if hero_profile is None:
+        return {
+            "hp":   class_profile.base_hp,
+            "atk":  class_profile.base_atk,
+            "def":  class_profile.base_def,
+            "matk": class_profile.base_matk,
+            "mdef": class_profile.base_mdef,
+            "mov":  class_profile.base_mov,
+        }
     return {
-        "hp":   class_profile.base_hp,
-        "atk":  class_profile.base_atk,
-        "def":  class_profile.base_def,
-        "matk": class_profile.base_matk,
-        "mdef": class_profile.base_mdef,
-        "mov":  class_profile.base_mov,
+        "hp":   _override(getattr(hero_profile, "hp_override", None), class_profile.base_hp),
+        "atk":  _override(getattr(hero_profile, "atk_override", None), class_profile.base_atk),
+        "def":  _override(getattr(hero_profile, "def_override", None), class_profile.base_def),
+        "matk": _override(getattr(hero_profile, "matk_override", None), class_profile.base_matk),
+        "mdef": _override(getattr(hero_profile, "mdef_override", None), class_profile.base_mdef),
+        "mov":  _override(getattr(hero_profile, "mov_override", None), class_profile.base_mov),
     }
 
 

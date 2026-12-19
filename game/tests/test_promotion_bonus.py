@@ -35,12 +35,12 @@ def test_apply_promotion_bonus_swordsman_adds_flat_bonus() -> None:
     # Bind the attribute "def" to the same slot the test set up.
     setattr(u, "def", u.def_)
     bonus = apply_promotion_bonus(u, "swordsman")
-    assert bonus == {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 0}
-    assert u.hp == 53
-    assert u.atk == 22
-    assert getattr(u, "def") == 17
+    assert bonus == {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0}
+    assert u.hp == 56
+    assert u.atk == 24
+    assert getattr(u, "def") == 18
     assert u.matk == 5
-    assert u.mdef == 13
+    assert u.mdef == 12
     assert u.mov == 6
 
 
@@ -70,6 +70,6 @@ def test_apply_promotion_bonus_skips_missing_attrs() -> None:
     u = SimpleNamespace(hp=50, atk=20)  # no def/matk/mdef/mov
     bonus = apply_promotion_bonus(u, "swordsman")
     # hp and atk are still applied.
-    assert u.hp == 53
-    assert u.atk == 22
-    assert bonus == {"hp": 3, "atk": 2, "def": 2, "matk": 0, "mdef": 3, "mov": 0}
+    assert u.hp == 56
+    assert u.atk == 24
+    assert bonus == {"hp": 6, "atk": 4, "def": 3, "matk": 0, "mdef": 2, "mov": 0}

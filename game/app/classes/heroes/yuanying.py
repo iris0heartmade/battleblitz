@@ -54,12 +54,12 @@ class Yuanying(BaseHero):
     display_cn = "鸢影"
     base_class_id = "warlock"
 
-    # ── Stat overrides (designer-tuned deltas) ────────────────
-    hp_override = 48
-    atk_override = 9
-    def_override = 11
-    matk_override = 28
-    mdef_override = 14
+    # ── Stat overrides (rebalanced control-oriented warlock) ──
+    hp_override = 46
+    atk_override = None
+    def_override = 10
+    matk_override = 23
+    mdef_override = 15
     # mov_override / mp_pool_override: 继承 warlock (5 / 5,见模块 docstring)
 
     # ── Art assets (served from web/assets/heroes/) ───────────
@@ -101,7 +101,7 @@ class Yuanying(BaseHero):
     # Independent character growth rates. Heroes do not inherit class
     # growth rates; this table is the growth source of truth.
     character_growth_rates = {
-        'hp': 85, 'atk': 35, 'def': 40, 'matk': 80, 'mdef': 55, 'mov': 0,
+        'hp': 75, 'atk': 20, 'def': 35, 'matk': 65, 'mdef': 60, 'mov': 0,
     }
     # Legacy fallback kept for old fixtures; production policy uses
     # character_growth_rates above.
